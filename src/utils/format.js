@@ -21,3 +21,11 @@ export function vorZeit(iso, jetzt = Date.now()) {
   if (min < 48 * 60) return `vor ${Math.floor(min / 60)} Std.`
   return `vor ${Math.floor(min / 1440)} Tagen`
 }
+
+// heute: "14:05", sonst "24.12."
+export function kurzZeit(iso) {
+  const d = new Date(iso)
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
+}

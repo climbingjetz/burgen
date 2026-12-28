@@ -1,6 +1,8 @@
 // Abgleich zwischen lokaler Datenbank (Browser) und Google Drive.
 // Regel: Je Burg gewinnt die zuletzt geänderte Fassung (Feld "geaendert").
-// Gelöschte Burgen werden in Drive als "geloescht" markiert und ihr Bilderordner in den Papierkorb gelegt.
+// Gelöschte Burgen bleiben mit allen Daten in der Tabelle stehen und sind dort als "geloescht" markiert (Papierkorb).
+// Erst beim endgültigen Löschen bleibt nur noch id + Name + Zeitpunkt übrig und der Ordner geht in den Drive-Papierkorb.
+// Vor jedem Schreiben wird geprüft, ob inzwischen ein anderes Gerät geschrieben hat – dann beginnt der Abgleich neu.
 //
 // Ablauf in zwei Phasen, damit schlechtes Netz nichts kaputt macht:
 //   1. Daten  – Tabelle (klein, schnell). Danach sind alle Texte/Koordinaten in der Cloud.
@@ -14,7 +16,7 @@
 //   bild.blob = null – Bild liegt in Drive, ist auf diesem Gerät aber noch nicht heruntergeladen
 import { reactive, ref } from 'vue'
 import { db } from './db.js'
-import { getBilder, katalogStand, setKatalogStand } from './store.js'
+import { getBilder, katalogStand, setKatalogStand, inPapierkorb, papierkorbAufraeumen } from './store.js'
 import { loadKatalog } from './composables/useKatalog.js'
 import { kompakt, kompaktStand, kompaktSpeichern } from './kompakt.js'
 import { NEUE_FELDER } from './google/tabelle.js'
@@ -147,7 +149,26 @@ export async function zaehleOffen() {
   return syncState.offen
 }
 
+// Hat dieses Gerät den aktuellen Stand der Cloud? 'lokal' | 'offen' | 'aktuell' | 'veraltet'
+const FRISCH = 10 * 60000
+export function aktualitaet(jetzt = Date.now()) {
+  if (!syncState.verbunden) return 'lokal'
+  if (syncState.offen) return 'offen'
+  return syncState.letzter && jetzt - new Date(syncState.letzter) < FRISCH ? 'aktuell' : 'veraltet'
+}
+
 export const hatArbeit = () => syncState.offen > 0 || syncState.bilderRunter > 0
+
+// Im Papierkorb liegt, was gelöscht ist und noch Daten hat (endgültig gelöschte Zeilen haben kein "erstellt")
+const imPapierkorb = (r) => !!r?.geloescht && !!r.erstellt
+
+// Ein anderes Gerät hat während des Abgleichs geschrieben
+class Konflikt extends Error {
+  constructor() {
+    super('Ein anderes Gerät hat gleichzeitig abgeglichen – beginne neu.')
+    this.konflikt = true
+  }
+}
 
 const ohne = (obj, ...keys) => {
   const o = { ...obj }
@@ -172,11 +193,23 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
   remote.interaktiv?.(!auto)
 
   try {
+    await papierkorbAufraeumen()
     log('Verbinde mit Google Drive …')
     await remote.init()
     syncState.aktuell = 'Lade Tabelle …'
     log('Lade Tabelle …')
     const R = await remote.laden()
+
+    let gelesen = R.meta.letzterAbgleich || ''
+    const inhalt = (burgen, bilder, katalog, dateien, meta) =>
+      JSON.stringify([
+        [...burgen].sort((a, b) => a.id.localeCompare(b.id)),
+        [...bilder].sort((a, b) => a.id.localeCompare(b.id)),
+        katalog,
+        [...dateien].sort((a, b) => a.id.localeCompare(b.id)),
+        meta.katalogGeaendert || '', meta.kompaktGeaendert || '',
+      ])
+    const vorher = inhalt(R.burgen, R.bilder, R.katalog, R.dateien || [], R.meta)
 
     const remoteBurgen = new Map(R.burgen.map((b) => [b.id, b]))
     const remoteBilder = new Map()
@@ -203,16 +236,25 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
         if (Object.keys(fehlt).length) await db.burgen.update(id, fehlt)
       }
 
-      // 1) lokal gelöscht
-      if (grab && !l) {
-        if (r && !r.geloescht) {
-          syncState.aktuell = `Lösche in Drive: ${r.name}`
+      // 1) lokal gelöscht – außer ein anderes Gerät hat die Burg danach noch geändert oder wiederhergestellt
+      const ueberholt = grab && !l && r && !r.geloescht && (r.geaendert || '') > grab.zeit
+      if (ueberholt) {
+        await db.geloescht.delete(id)
+        await db.papierkorb.delete(id)
+      }
+      if (grab && !l && !ueberholt) {
+        if (r && grab.endgueltig && (!r.geloescht || imPapierkorb(r)) && (r.geloescht || '') <= grab.zeit) {
+          syncState.aktuell = `Lösche endgültig: ${r.name}`
           const ordner = r.driveOrdner || grab.driveOrdner
           if (ordner) await remote.papierkorb(ordner)
-          remoteBurgen.set(id, { id, name: r.name, geloescht: grab.zeit, geaendert: grab.zeit })
+          remoteBurgen.set(id, { id, name: r.name, geloescht: r.geloescht || grab.zeit, geaendert: r.geloescht || grab.zeit })
           remoteBilder.delete(id)
           stat.geloescht++
-          log(`Gelöscht in Drive: ${r.name}`)
+          log(`Endgültig gelöscht: ${r.name}`)
+        } else if (r && !r.geloescht) {
+          remoteBurgen.set(id, { ...r, geloescht: grab.zeit, geaendert: grab.zeit })
+          stat.geloescht++
+          log(`In den Papierkorb gelegt: ${r.name}`)
         }
         continue
       }
@@ -220,10 +262,7 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
       // 2) in Drive gelöscht (und lokal seitdem nicht geändert)
       if (r?.geloescht && (!l || (l.geaendert || '') <= r.geloescht)) {
         if (l) {
-          await db.transaction('rw', db.burgen, db.bilder, async () => {
-            await db.burgen.delete(id)
-            await db.bilder.where('burgId').equals(id).delete()
-          })
+          await inPapierkorb(id, r.geloescht)
           stat.geloescht++
           log(`Lokal gelöscht: ${l.name}`)
         }
@@ -264,6 +303,7 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
 
       // 4) Drive neuer → Daten übernehmen, fehlende Bilder als Platzhalter (werden in Phase 2 geladen)
       if (r && (!l || (r.geaendert || '') > (l.geaendert || ''))) {
+        if (!grab && (await db.geloescht.get(id))) continue // gerade eben hier gelöscht – kommt beim nächsten Abgleich dran
         log(`Herunterladen: ${r.name}`)
         const vorhanden = new Map((await getBilder(id)).map((b) => [b.id, b]))
         const remoteRows = (remoteBilder.get(id) || []).sort((a, b) => a.pos - b.pos)
@@ -301,6 +341,8 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
         }
       }
     }
+
+    await papierkorbAbgleichen(remoteBurgen, remoteBilder, R.dateien || [])
 
     // Kataloge: die zuletzt geänderte Seite gewinnt komplett
     const lokalStand = katalogStand()
@@ -340,6 +382,7 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
     const remoteDateien = await dateienAbgleichen(remote, R.dateien || [], remoteBurgen, log)
 
     const jetzt = new Date().toISOString()
+    let geschrieben = false
     const schreibeTabelle = async () => {
       const meta = {
         katalogGeaendert: katalogStand(),
@@ -349,14 +392,21 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
       const geraete = Object.fromEntries(Object.entries(R.meta).filter(([k]) => k.startsWith('geraet.')))
       const lokalB = await db.bilder.toArray()
       const lokalD = await db.dateien.toArray()
-      geraete[`geraet.${geraetId()}`] = JSON.stringify({
+      const eintrag = {
         name: geraetName(),
         zeit: new Date().toISOString(),
         stand: standKennung([...remoteBurgen.values()], [...remoteDateien.values()], meta),
         hoch: lokalB.filter((b) => b.blob && !b.driveId).length + lokalD.filter((d) => d.blob && !d.driveId && !d.geloescht).length,
         runter: lokalB.filter((b) => !b.blob && b.driveId).length,
-      })
-      return remote.speichern({
+      }
+      // Nichts Neues? Dann auch nichts schreiben – so kommen sich die Geräte nicht in die Quere.
+      const alt = geraeteAusMeta(R.meta).find((g) => g.ich)
+      const gleich = alt && ['name', 'stand', 'hoch', 'runter'].every((k) => alt[k] === eintrag[k]) && Date.now() - new Date(alt.zeit) < 3600000
+      if (auto && !geschrieben && gleich && inhalt(remoteBurgen.values(), [...remoteBilder.values()].flat(), katalog, remoteDateien.values(), meta) === vorher) return
+      if ((await remote.letzterAbgleich()) !== gelesen) throw new Konflikt()
+      geraete[`geraet.${geraetId()}`] = JSON.stringify(eintrag)
+      const stempel = new Date().toISOString()
+      await remote.speichern({
         burgen: [...remoteBurgen.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'de')),
         bilder: [...remoteBilder.values()].flat().sort((a, b) => a.burgId.localeCompare(b.burgId) || a.pos - b.pos),
         katalog,
@@ -365,10 +415,12 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
           ...meta,
           ...geraete,
           kompaktConfig: kStand ? JSON.stringify({ felder: kompakt.felder, startAufHandy: kompakt.startAufHandy }) : R.meta.kompaktConfig || '',
-          letzterAbgleich: jetzt,
+          letzterAbgleich: stempel,
           format: '1',
         },
       })
+      gelesen = stempel
+      geschrieben = true
     }
 
     syncState.aktuell = 'Schreibe Tabelle …'
@@ -382,7 +434,11 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
       const l = await db.burgen.get(id)
       if (l && l.geaendert === r.geaendert && l.cloudStand !== r.geaendert) await db.burgen.update(id, { cloudStand: r.geaendert })
     }
-    await db.geloescht.clear()
+    // nur die übertragenen Löschungen abhaken; inzwischen neu hinzugekommene bleiben vorgemerkt
+    for (const g of graeber.values()) {
+      const jetztG = await db.geloescht.get(g.id)
+      if (jetztG && jetztG.zeit === g.zeit && !!jetztG.endgueltig === !!g.endgueltig) await db.geloescht.delete(g.id)
+    }
     syncState.letzter = jetzt
     localStorage.setItem('sync.letzter', jetzt)
     syncState.brauchtAnmeldung = false
@@ -408,6 +464,11 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
     log(`Fertig: ${stat.hoch} hochgeladen, ${stat.runter} heruntergeladen, ${stat.geloescht} gelöscht, ${stat.bilderHoch + stat.bilderRunter} Bilder übertragen.`)
     return stat
   } catch (e) {
+    if (e.konflikt) {
+      nochmal = true
+      log(e.message)
+      return null
+    }
     if (e.anmeldung) {
       syncState.brauchtAnmeldung = true
       syncState.fehler = 'Google-Anmeldung abgelaufen – bitte neu anmelden.'
@@ -435,10 +496,30 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
 
 // Zusatzdateien: Metadaten zwischen Gerät und Tabelle abgleichen.
 // Gibt die Zeilen zurück, die in die Tabelle geschrieben werden.
+// Hält den Papierkorb dieses Geräts auf dem Stand der Cloud.
+async function papierkorbAbgleichen(remoteBurgen, remoteBilder, remoteDateien) {
+  const lokal = new Map((await db.papierkorb.toArray()).map((p) => [p.id, p]))
+  const vorgemerkt = new Set((await db.geloescht.toArray()).map((g) => g.id))
+  for (const [id, r] of remoteBurgen) {
+    const p = lokal.get(id)
+    if (!imPapierkorb(r)) {
+      if (p && !vorgemerkt.has(id)) await db.papierkorb.delete(id) // wiederhergestellt oder endgültig gelöscht
+    } else if (!p && !vorgemerkt.has(id) && !(await db.burgen.get(id))) {
+      await db.papierkorb.put({
+        id,
+        zeit: r.geloescht,
+        burg: ohne(r, 'geloescht'),
+        bilder: (remoteBilder.get(id) || []).filter((b) => b.driveId).map((b) => ({ ...b, blob: null })),
+        dateien: remoteDateien.filter((d) => d.burgId === id && d.driveId && !d.geloescht).map((d) => ({ ...d, blob: null, uploadUrl: '' })),
+      })
+    }
+  }
+}
+
 async function dateienAbgleichen(remote, remoteListe, remoteBurgen, log) {
   const lebend = (burgId) => {
     const r = remoteBurgen.get(burgId)
-    return r && !r.geloescht
+    return r && (!r.geloescht || imPapierkorb(r)) // Dateien im Papierkorb behalten ihren Eintrag
   }
   const remoteD = new Map(remoteListe.filter((d) => d.id && !d.geloescht && lebend(d.burgId)).map((d) => [d.id, d]))
   const lokal = await db.dateien.toArray()
@@ -608,7 +689,8 @@ async function bilderUebertragen(remote, hoch, runter, remoteBilder, schreibeTab
       syncState.aktuell = 'Schreibe Tabelle …'
       try {
         await schreibeTabelle()
-      } catch {
+      } catch (e) {
+        if (e.konflikt) nochmal = true
         log('⚠ Tabelle konnte nicht aktualisiert werden – wird beim nächsten Abgleich nachgeholt')
       }
     }
@@ -636,9 +718,11 @@ export async function autoSync({ erzwingen = false } = {}) {
     nochmal = true
     return
   }
-  const { hatGueltigesToken } = await import('./google/auth.js')
+  const { hatGueltigesToken, ladeGoogle } = await import('./google/auth.js')
   if (!hatGueltigesToken()) {
-    if (hatArbeit()) syncState.brauchtAnmeldung = true
+    // Ohne Anmeldung kommt auch nichts Neues von anderen Geräten an – immer melden
+    syncState.brauchtAnmeldung = true
+    ladeGoogle().catch(() => {}) // vorladen, damit das Anmeldefenster nicht blockiert wird
     return
   }
   try {
@@ -691,25 +775,29 @@ export async function pruefeCloud({ interaktiv = false } = {}) {
   e.einstellungenHier = katalogStand() > (R.meta.katalogGeaendert || '') || kompaktStand() > (R.meta.kompaktGeaendert || '')
   e.einstellungenCloud = katalogStand() < (R.meta.katalogGeaendert || '') || kompaktStand() < (R.meta.kompaktGeaendert || '')
   // Bilder und Dateien, die in der Tabelle stehen, deren Inhalt aber noch auf einem anderen Gerät wartet
+  const lebt = (id) => fern.has(id) && !fern.get(id).geloescht
   const hierB = new Set(bilder.filter((b) => b.blob).map((b) => b.id))
   const hierD = new Set(dateien.filter((d) => d.blob).map((d) => d.id))
-  e.andereBilder = R.bilder.filter((b) => b.id && !b.driveId && !hierB.has(b.id)).length
-  e.andereDateien = (R.dateien || []).filter((d) => d.id && !d.driveId && !d.geloescht && !hierD.has(d.id)).length
+  e.andereBilder = R.bilder.filter((b) => b.id && lebt(b.burgId) && !b.driveId && !hierB.has(b.id)).length
+  e.andereDateien = (R.dateien || []).filter((d) => d.id && lebt(d.burgId) && !d.driveId && !d.geloescht && !hierD.has(d.id)).length
   const alleD = new Set(dateien.map((d) => d.id))
-  e.dateienCloud = (R.dateien || []).filter((d) => d.id && !d.geloescht && !alleD.has(d.id)).length
+  e.dateienCloud = (R.dateien || []).filter((d) => d.id && lebt(d.burgId) && !d.geloescht && !alleD.has(d.id)).length
   const stand = standKennung(R.burgen, R.dateien || [], R.meta)
   e.geraete = geraeteAusMeta(R.meta).map((g) => ({ ...g, aktuell: g.stand === stand }))
   return e
 }
 
 // Wiederholt automatisch, sobald Netz da ist / besser wird / die App wieder sichtbar ist
+const NACHSEHEN = 3 * 60000
 let gestartet = false
 export function starteAutomatik() {
   if (gestartet) return
   gestartet = true
   const versuch = () => {
-    if (!hatArbeit() || syncState.laeuft || document.hidden) return
-    if (syncState.pauseBis > Date.now()) return
+    if (syncState.laeuft || document.hidden || syncState.pauseBis > Date.now()) return
+    // auch ohne eigene Änderungen regelmäßig nachsehen, ob es Neues von anderen Geräten gibt
+    if (!syncState.letzter || Date.now() - new Date(syncState.letzter) > NACHSEHEN) return autoSync()
+    if (!hatArbeit()) return
     // nur Bilder offen, aber Netz reicht nicht → gar nicht erst verbinden
     if (!syncState.offenDaten && !syncState.offenSonst && !bilderErlaubt().ok) return
     autoSync()

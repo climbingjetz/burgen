@@ -296,7 +296,8 @@ export async function wiederherstellen(name, { inCloud = true } = {}) {
   // Dateien, die gerade nur auf diesem Gerät liegen (noch nicht in Drive), nicht verlieren
   const ids = new Set(burgen.map((b) => b.id))
   for (const x of await db.dateien.toArray()) if (x.blob && !x.driveId && !x.geloescht && ids.has(x.burgId) && !dateien.some((y) => y.id === x.id)) dateien.push(x)
-  await db.transaction('rw', db.burgen, db.bilder, db.katalog, db.dateien, db.geloescht, async () => {
+  await db.transaction('rw', db.burgen, db.bilder, db.katalog, db.dateien, db.geloescht, db.papierkorb, async () => {
+    await db.papierkorb.bulkDelete([...ids])
     await Promise.all([db.burgen.clear(), db.bilder.clear(), db.katalog.clear(), db.dateien.clear(), db.geloescht.clear()])
     await db.burgen.bulkPut(burgen)
     await db.bilder.bulkPut(bilder)

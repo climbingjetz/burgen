@@ -20,7 +20,7 @@ const z = computed(() => {
     if (c.daten) teile.push('Daten')
     if (c.hoch) teile.push(`${c.hoch} Bild${c.hoch > 1 ? 'er' : ''}`)
     if (c.dateien) teile.push(`${c.dateien} Datei${c.dateien > 1 ? 'en' : ''}`)
-    const kurz = [c.hoch ? `${c.hoch} 📷` : '', c.dateien ? `${c.dateien} 📎` : ''].filter(Boolean).join(' ') || 'offen'
+    const kurz = [c.hoch ? `${c.hoch} 📷` : '', c.dateien ? `${c.dateien} 📎` : ''].filter(Boolean).join(' ') || 'nicht in Cloud'
     return { cls: 'offen', ico: '⏳', text: `Noch nicht vollständig in der Cloud: ${teile.join(' + ')} fehlen`, kurz }
   }
   if (c.runter) return { cls: 'runter', ico: '⬇', text: `${c.runter} Bild(er) noch nicht auf diesem Gerät`, kurz: `${c.runter} ⬇` }

@@ -1,4 +1,6 @@
 // Google-Anmeldung über Google Identity Services (nur im Browser, kein eigener Server).
+// Das Zugriffstoken (gilt rund eine Stunde) liegt im localStorage, damit die App nach dem Schließen am Handy
+// innerhalb dieser Stunde ohne neue Anmeldung abgleichen kann.
 // Berechtigung "drive.file": Die App sieht ausschließlich Dateien, die sie selbst angelegt hat.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
 
@@ -29,7 +31,7 @@ export function ladeGoogle() {
 function tokenAusSitzung() {
   if (token) return
   try {
-    const t = JSON.parse(sessionStorage.getItem('google.token') || 'null')
+    const t = JSON.parse(localStorage.getItem('google.token') || 'null')
     if (t) ({ token, ablauf } = { token: t.token, ablauf: t.ablauf })
   } catch {
     /* ignorieren */
@@ -55,7 +57,7 @@ export async function anmelden() {
         if (r.error) return rej(new Error(r.error_description || r.error))
         token = r.access_token
         ablauf = Date.now() + (Number(r.expires_in || 3600) - 120) * 1000
-        sessionStorage.setItem('google.token', JSON.stringify({ token, ablauf }))
+        localStorage.setItem('google.token', JSON.stringify({ token, ablauf }))
         localStorage.setItem('google.verbunden', '1')
         res(token)
       },
@@ -75,7 +77,7 @@ export async function getToken() {
 export function tokenVerwerfen() {
   token = null
   ablauf = 0
-  sessionStorage.removeItem('google.token')
+  localStorage.removeItem('google.token')
 }
 
 export function abmelden() {

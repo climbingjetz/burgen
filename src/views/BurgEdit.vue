@@ -157,10 +157,10 @@ async function speichern() {
 }
 
 async function loeschen() {
-  if (!confirm(`„${burg.value.name || burg.value.id}“ mit allen Bildern endgültig löschen?`)) return
+  if (!confirm(`„${burg.value.name || burg.value.id}“ in den Papierkorb legen? Dort lässt sie sich 14 Tage lang wiederherstellen.`)) return
   await deleteBurg(burg.value.id)
   dirty.value = false
-  toast('Gelöscht')
+  toast('In den Papierkorb gelegt')
   autoSync()
   router.replace('/')
 }

@@ -1,13 +1,13 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { listBurgen, getHauptbilder } from '../store.js'
+import { listBurgen, getHauptbilder, listPapierkorb } from '../store.js'
 import { STATUS, hasCoords } from '../fields.js'
 import { useKatalog } from '../composables/useKatalog.js'
 import { exportiere } from '../utils/export.js'
 import { toast } from '../composables/toast.js'
 import KatSelect from '../components/KatSelect.vue'
 import CloudChip from '../components/CloudChip.vue'
-import { syncState } from '../sync.js'
+import { syncState, cloud } from '../sync.js'
 import { useQgisExport } from '../composables/useQgisExport.js'
 const { qgisText, qgisExport } = useQgisExport()
 
@@ -20,9 +20,15 @@ const fStatus = ref('')
 const fArt = ref('')
 const fLand = ref('')
 const auswahl = ref([])
+const papierkorb = ref(0)
+const nurOffene = ref(false)
+const nichtInCloud = (b) => syncState.verbunden && !!cloud[b.id] && !!(cloud[b.id].daten || cloud[b.id].hoch || cloud[b.id].dateien)
+const offene = computed(() => burgen.value.filter(nichtInCloud).length)
+watch(offene, (n) => !n && (nurOffene.value = false))
 
 async function laden() {
   burgen.value = await listBurgen()
+  papierkorb.value = (await listPapierkorb()).length
   const map = {}
   for (const b of await getHauptbilder()) map[b.burgId] = URL.createObjectURL(b.blob)
   Object.values(thumbs.value).forEach((u) => URL.revokeObjectURL(u))
@@ -39,6 +45,7 @@ const gefiltert = computed(() => {
   return burgen.value.filter(
     (b) =>
       (!s || [b.name, b.altNamen, b.gemeinde, b.landkreis, b.tags, b.id].join(' ').toLowerCase().includes(s)) &&
+      (!nurOffene.value || nichtInCloud(b)) &&
       (!fStatus.value || b.status === fStatus.value) &&
       (!fArt.value || b.art === fArt.value) &&
       (!fLand.value || b.land === fLand.value),
@@ -102,6 +109,7 @@ const ort = (b) => [b.gemeinde, label('REGION', b.region), label('LAND', b.land)
     <div class="page-head">
       <h1>Burgen <small v-if="geladen">({{ gefiltert.length }}<template v-if="gefiltert.length !== burgen.length"> von {{ burgen.length }}</template>)</small></h1>
       <div class="row">
+        <router-link to="/papierkorb" class="btn" title="Gelöschte Burgen">🗑 Papierkorb<template v-if="papierkorb"> ({{ papierkorb }})</template></router-link>
         <router-link to="/feld" class="btn">📍 Feld-Erfassung</router-link>
         <router-link to="/burg/neu" class="btn primary">+ Neue Burg</router-link>
       </div>
@@ -116,6 +124,10 @@ const ort = (b) => [b.gemeinde, label('REGION', b.region), label('LAND', b.land)
         <option v-for="s in STATUS" :key="s.key" :value="s.key">{{ s.label }}</option>
       </select>
     </div>
+
+    <button v-if="offene" type="button" class="chip offene-filter" :class="{ on: nurOffene }" @click="nurOffene = !nurOffene">
+      ⏳ {{ offene }} nicht vollständig in der Cloud – {{ nurOffene ? 'alle zeigen' : 'nur diese zeigen' }}
+    </button>
 
     <div v-if="burgen.length" class="exportbar">
       <label class="check"><input type="checkbox" :checked="alleGewaehlt" @change="alleUmschalten" /> alle</label>

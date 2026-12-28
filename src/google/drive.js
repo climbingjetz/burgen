@@ -376,6 +376,12 @@ export class DriveRemote {
     }
   }
 
+  // Zeitpunkt des letzten Schreibens (von welchem Gerät auch immer)
+  async letzterAbgleich() {
+    const r = await json(`${SHEETS}/${this.ids.sheet}/values/Meta?valueRenderOption=UNFORMATTED_VALUE`)
+    return String((r.values || []).find(([k]) => k === 'letzterAbgleich')?.[1] ?? '')
+  }
+
   async speichern({ burgen, bilder, katalog, meta, dateien = [] }) {
     const daten = {
       Dateien: zuZeilen(DATEI_COLS, dateien),

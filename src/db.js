@@ -23,3 +23,9 @@ db.version(3).stores({
   dateien: 'id, burgId',
   einstellungen: 'key',
 })
+
+// v4: Papierkorb – gelöschte Burgen samt Bildern und Dateien, bis sie endgültig gelöscht werden
+//   { id, zeit, burg, bilder: [], dateien: [] }
+db.version(4).stores({
+  papierkorb: 'id',
+})

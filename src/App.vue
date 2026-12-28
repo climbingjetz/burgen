@@ -2,13 +2,15 @@
 import { onMounted } from 'vue'
 import { toastText } from './composables/toast.js'
 import { syncState, autoSync, starteAutomatik } from './sync.js'
+import { papierkorbAufraeumen } from './store.js'
 import SyncLeiste from './components/SyncLeiste.vue'
 import StatusKnopf from './components/StatusKnopf.vue'
 import { sicherungState, starteSicherungsplan } from './sicherung.js'
 
 // Beim Start: offene Änderungen zählen, – falls noch angemeldet – abgleichen
 // und bei besserem Netz / Rückkehr in die App automatisch weitermachen
-onMounted(() => {
+onMounted(async () => {
+  await papierkorbAufraeumen()
   autoSync()
   starteAutomatik()
   starteSicherungsplan() // lokale Sicherung: Datenbank 2×, Bilder 1× täglich

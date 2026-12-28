@@ -80,15 +80,59 @@ export async function saveBurg(burg, bilder = []) {
   return rec
 }
 
+// Löschen = in den Papierkorb legen. "geloescht" merkt die Löschung für den Abgleich vor.
 export async function deleteBurg(id) {
-  await db.transaction('rw', db.burgen, db.bilder, db.geloescht, db.dateien, async () => {
-    await db.dateien.where('burgId').equals(id).delete() // liegen in Drive im Burgordner, der mit in den Papierkorb geht
-    const b = await db.burgen.get(id)
-    // Grabstein für den Abgleich – nur nötig, wenn die Burg schon in Drive liegen kann
-    if (b) await db.geloescht.put({ id, zeit: new Date().toISOString(), driveOrdner: b.driveOrdner || '' })
+  const zeit = new Date().toISOString()
+  await inPapierkorb(id, zeit, (b) => db.geloescht.put({ id, zeit, driveOrdner: b.driveOrdner || '' }))
+}
+
+// ---------- Papierkorb ----------
+
+export const PAPIERKORB_TAGE = 14
+
+export async function inPapierkorb(id, zeit, zusatz = async () => {}) {
+  await db.transaction('rw', db.burgen, db.bilder, db.geloescht, db.dateien, db.papierkorb, async () => {
+    const burg = await db.burgen.get(id)
+    if (!burg) return
+    const bilder = await db.bilder.where('burgId').equals(id).toArray()
+    const dateien = (await db.dateien.where('burgId').equals(id).toArray()).filter((d) => !d.geloescht)
+    await db.papierkorb.put({ id, zeit, burg, bilder, dateien })
+    await zusatz(burg)
     await db.burgen.delete(id)
     await db.bilder.where('burgId').equals(id).delete()
+    await db.dateien.where('burgId').equals(id).delete()
   })
+}
+
+export const listPapierkorb = async () => (await db.papierkorb.toArray()).sort((a, b) => b.zeit.localeCompare(a.zeit))
+
+export async function ausPapierkorb(id) {
+  await db.transaction('rw', db.burgen, db.bilder, db.geloescht, db.dateien, db.papierkorb, async () => {
+    const p = await db.papierkorb.get(id)
+    if (!p) return
+    // Neuer Zeitstempel: die wiederhergestellte Fassung ist damit neuer als die Löschung und gilt auf allen Geräten
+    const { cloudStand, ...burg } = p.burg
+    await db.burgen.put({ ...burg, geaendert: new Date().toISOString(), version: (burg.version || 0) + 1 })
+    if (p.bilder.length) await db.bilder.bulkPut(p.bilder)
+    if (p.dateien.length) await db.dateien.bulkPut(p.dateien)
+    await db.geloescht.delete(id)
+    await db.papierkorb.delete(id)
+  })
+}
+
+export async function endgueltigLoeschen(id) {
+  await db.transaction('rw', db.geloescht, db.papierkorb, async () => {
+    const p = await db.papierkorb.get(id)
+    if (!p) return
+    await db.geloescht.put({ id, zeit: p.zeit, driveOrdner: p.burg.driveOrdner || '', endgueltig: true })
+    await db.papierkorb.delete(id)
+  })
+}
+
+// Einträge, deren Frist abgelaufen ist, endgültig löschen
+export async function papierkorbAufraeumen() {
+  const grenze = new Date(Date.now() - PAPIERKORB_TAGE * 86400000).toISOString()
+  for (const p of await db.papierkorb.toArray()) if (p.zeit < grenze) await endgueltigLoeschen(p.id)
 }
 
 // ---------- Zusatzdateien je Burg ----------
@@ -191,7 +235,8 @@ export async function importBackup(data) {
     const { data: url, ...rest } = b
     bilder.push({ ...rest, blob: await (await fetch(url)).blob() })
   }
-  await db.transaction('rw', db.burgen, db.bilder, db.katalog, db.geloescht, async () => {
+  await db.transaction('rw', db.burgen, db.bilder, db.katalog, db.geloescht, db.papierkorb, async () => {
+    await db.papierkorb.bulkDelete(data.burgen.map((b) => b.id))
     await Promise.all([db.burgen.clear(), db.bilder.clear(), db.katalog.clear(), db.geloescht.clear()])
     await db.katalog.bulkAdd(data.katalog.map(({ id, ...e }) => e))
     await db.burgen.bulkAdd(data.burgen)

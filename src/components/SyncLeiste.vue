@@ -2,12 +2,15 @@
 // Statusleiste unter der Kopfzeile: zeigt immer, was gerade im Hintergrund passiert.
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
-import { syncState, jetztHochladen } from '../sync.js'
-import { mb } from '../utils/format.js'
+import { syncState, jetztHochladen, aktualitaet } from '../sync.js'
+import { mb, kurzZeit } from '../utils/format.js'
 
 const router = useRouter()
 const online = ref(navigator.onLine)
 const setOnline = () => (online.value = navigator.onLine)
+const jetzt = ref(Date.now())
+const uhr = setInterval(() => (jetzt.value = Date.now()), 30000)
+onBeforeUnmount(() => clearInterval(uhr))
 onMounted(() => {
   window.addEventListener('online', setOnline)
   window.addEventListener('offline', setOnline)
@@ -42,12 +45,14 @@ const wartetText = computed(() => {
 })
 
 const zustand = computed(() => {
-  if (!syncState.verbunden) return null
+  if (!syncState.verbunden) return 'lokal'
   if (syncState.laeuft) return 'laeuft'
-  if (syncState.brauchtAnmeldung && syncState.offen) return 'anmeldung'
+  const veraltet = aktualitaet(Math.max(jetzt.value, Date.now())) === 'veraltet'
+  if (online.value && syncState.brauchtAnmeldung && (syncState.offen || veraltet)) return 'anmeldung'
   if (syncState.offen && !online.value) return 'offline'
   if (syncState.fehler && syncState.offen) return 'fehler'
   if (syncState.offen) return 'wartet'
+  if (veraltet) return 'veraltet'
   if (syncState.bilderRunter) return 'runter'
   if (fertig.value) return 'fertig'
   return null
@@ -55,6 +60,8 @@ const zustand = computed(() => {
 
 // Höhe für klebende Seitenköpfe bereitstellen
 watch(zustand, (z) => document.documentElement.style.setProperty('--leiste-h', z ? '38px' : '0px'), { immediate: true })
+
+const stand = computed(() => (syncState.letzter ? `Stand ${kurzZeit(syncState.letzter)}` : 'Noch nie abgeglichen'))
 
 const balken = computed(() => {
   if (syncState.phase !== 'bilder' || !B.gesamt) return null
@@ -90,8 +97,20 @@ async function hochladen() {
 
     <template v-else-if="zustand === 'anmeldung'">
       <span>🔑</span>
-      <span class="text">Anmeldung nötig · {{ wartetText }} warten</span>
-      <button class="btn small" :disabled="knopfBusy" @click="hochladen">Anmelden &amp; hochladen</button>
+      <span class="text">{{ syncState.offen ? `${wartetText} nicht in der Cloud` : `Nicht aktuell · ${stand}` }}</span>
+      <button class="btn small" :disabled="knopfBusy" @click="hochladen">Anmelden &amp; abgleichen</button>
+    </template>
+
+    <template v-else-if="zustand === 'lokal'">
+      <span>📴</span>
+      <span class="text" @click="router.push('/daten')">Nur auf diesem Gerät, nicht in der Cloud</span>
+      <button class="btn small" @click="router.push('/daten')">Verbinden</button>
+    </template>
+
+    <template v-else-if="zustand === 'veraltet'">
+      <span>⚠</span>
+      <span class="text" @click="router.push('/status')">{{ online ? 'Vielleicht nicht aktuell' : 'Offline, vielleicht nicht aktuell' }} · {{ stand }}</span>
+      <button v-if="online" class="btn small" :disabled="knopfBusy" @click="hochladen">Jetzt abgleichen</button>
     </template>
 
     <template v-else-if="zustand === 'offline'">

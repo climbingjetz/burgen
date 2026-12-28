@@ -14,6 +14,7 @@ export const router = createRouter({
     { path: '/kataloge', component: () => import('./views/KatalogView.vue') },
     { path: '/pflege', component: () => import('./views/PflegeView.vue') },
     { path: '/status', component: () => import('./views/StatusView.vue') },
+    { path: '/papierkorb', component: () => import('./views/PapierkorbView.vue') },
     { path: '/daten', component: () => import('./views/DatenView.vue') },
   ],
   scrollBehavior: () => ({ top: 0 }),
