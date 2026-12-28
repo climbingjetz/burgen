@@ -5,6 +5,7 @@ import { syncState, zaehleOffen, pruefeCloud, jetztHochladen } from '../sync.js'
 import { db } from '../db.js'
 import { geraetName, setGeraetName } from '../geraete.js'
 import { mb, vorZeit } from '../utils/format.js'
+import { appStand } from '../version.js'
 import { toast } from '../composables/toast.js'
 
 const anzahl = ref({ burgen: 0, bilder: 0, dateien: 0 })
@@ -172,5 +173,6 @@ function nameSpeichern() {
         <button class="btn small" type="submit">Gerät umbenennen</button>
       </form>
     </section>
+    <p v-if="appStand" class="hint">App-Version vom {{ zeit(appStand) }}</p>
   </div>
 </template>

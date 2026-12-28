@@ -3,6 +3,7 @@ import { onMounted } from 'vue'
 import { toastText } from './composables/toast.js'
 import { syncState, autoSync, starteAutomatik } from './sync.js'
 import { papierkorbAufraeumen } from './store.js'
+import { neueVersion, neuLaden } from './version.js'
 import SyncLeiste from './components/SyncLeiste.vue'
 import StatusKnopf from './components/StatusKnopf.vue'
 import { sicherungState, starteSicherungsplan } from './sicherung.js'
@@ -36,6 +37,10 @@ onMounted(async () => {
       </router-link>
     </nav>
   </header>
+  <div v-if="neueVersion" class="version-leiste">
+    <span>✨ Neue Version der App ist da. Offene Eingaben bitte vorher speichern.</span>
+    <button class="btn small" @click="neuLaden">Neu laden</button>
+  </div>
   <SyncLeiste />
   <main>
     <router-view />

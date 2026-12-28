@@ -3,7 +3,11 @@ import App from './App.vue'
 import { router } from './router.js'
 import { initStore } from './store.js'
 import { loadKatalog } from './composables/useKatalog.js'
+import { starteVersionspruefung, seiteFehlt } from './version.js'
 import './style.css'
+
+starteVersionspruefung()
+router.onError((e, to) => seiteFehlt(e, to?.fullPath))
 
 async function start() {
   await initStore()

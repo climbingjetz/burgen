@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   base: './',
+  define: { __APP_STAND__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     vue(),
 
