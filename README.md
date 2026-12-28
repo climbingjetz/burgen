@@ -37,6 +37,10 @@ Dann im Browser http://localhost:5173 öffnen.
 - [x] Zusatzdateien je Burg (Notizen, Sprachnotizen, Videos, Dokumente) – zuerst lokal, dann Drive (fortsetzbarer Upload)
 - [x] Reiter Pflege: automatische Sicherung (DB 2×/Tag, 10 Generationen; Bilder 1×/Tag, 4 Generationen), Datenqualität, Statistik – `src/sicherung.js`
 - [x] PDF-Datenblatt (einzeln aus dem Formular, mehrere aus der Liste) – `src/utils/pdf.js`
+- [x] Status-Übersicht (Wolke oben): Vergleich dieses Geräts mit der Cloud, Stand aller Geräte – `src/views/StatusView.vue`, `src/geraete.js`
+- [x] Land, Region, Landkreis und Gemeinde aus den Koordinaten (Nominatim/OpenStreetMap, höchstens 1 Anfrage/s) – `src/lage.js`
+- [x] Klappbare Bereiche im Formular, Zustand wird je Gerät gemerkt – `src/composables/abschnitte.js`
+- [x] Links je Burg und Wikipedia-Vorschlag mit Bestätigung – `src/wikipedia.js`
 - [x] Google Sheets / Drive-Abgleich – Einrichtung siehe [GOOGLE-EINRICHTUNG.md](GOOGLE-EINRICHTUNG.md)
 - [x] Konfigurierbarer Kompaktmodus (Feld → ⚙ Felder), wird über Drive abgeglichen
 - [x] Veröffentlichung über GitHub Pages vorbereitet – Anleitung siehe [VEROEFFENTLICHEN.md](VEROEFFENTLICHEN.md)

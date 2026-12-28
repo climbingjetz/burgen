@@ -3,6 +3,7 @@ import { onMounted } from 'vue'
 import { toastText } from './composables/toast.js'
 import { syncState, autoSync, starteAutomatik } from './sync.js'
 import SyncLeiste from './components/SyncLeiste.vue'
+import StatusKnopf from './components/StatusKnopf.vue'
 import { sicherungState, starteSicherungsplan } from './sicherung.js'
 
 // Beim Start: offene Änderungen zählen, – falls noch angemeldet – abgleichen
@@ -17,6 +18,7 @@ onMounted(() => {
 <template>
   <header class="topbar">
     <router-link to="/" class="brand">🏰 Burgen</router-link>
+    <StatusKnopf />
     <nav class="mainnav">
       <router-link to="/"><span class="ico">📋</span><span>Liste</span></router-link>
       <router-link to="/karte"><span class="ico">🗺️</span><span>Karte</span></router-link>

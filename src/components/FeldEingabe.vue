@@ -4,6 +4,7 @@
 import { STATUS } from '../fields.js'
 import KatSelect from './KatSelect.vue'
 import StarRating from './StarRating.vue'
+import { linkZiel } from '../utils/format.js'
 
 defineProps({
   f: { type: Object, required: true },
@@ -19,7 +20,7 @@ defineProps({
   <input v-else-if="f.type === 'date'" v-model="burg[f.key]" type="date" />
   <div v-else-if="f.type === 'url'" class="row nowrap">
     <input v-model="burg[f.key]" type="url" placeholder="https://" />
-    <a v-if="burg[f.key]" :href="burg[f.key]" target="_blank" rel="noopener" class="btn small">↗</a>
+    <a v-if="linkZiel(burg[f.key])" :href="linkZiel(burg[f.key])" target="_blank" rel="noopener" class="btn small" title="In neuem Tab öffnen">↗ Öffnen</a>
   </div>
   <textarea v-else-if="f.type === 'textarea'" v-model="burg[f.key]" :rows="gross ? 3 : 4"></textarea>
   <select v-else-if="f.type === 'status'" v-model="burg[f.key]">

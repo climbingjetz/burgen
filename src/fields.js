@@ -90,6 +90,16 @@ export const SECTIONS = [
     ],
   },
   {
+    title: 'Links',
+    fields: [
+      { key: 'wikipedia', label: 'Wikipedia', type: 'url', neu: true },
+      { key: 'link1', label: 'Link 1', type: 'url', neu: true },
+      { key: 'link2', label: 'Link 2', type: 'url', neu: true },
+      { key: 'link3', label: 'Link 3', type: 'url', neu: true },
+      { key: 'link4', label: 'Link 4', type: 'url', neu: true },
+    ],
+  },
+  {
     title: 'Notizen & Quellen',
     fields: [
       { key: 'notizen', label: 'Notizen', type: 'textarea' },
@@ -99,6 +109,8 @@ export const SECTIONS = [
   },
 ]
 
+// Felder mit "neu: true" kamen nach der ersten Version dazu. Sie stehen in der Google-Tabelle ganz rechts,
+// damit Geräte mit einer älteren App-Version die vorhandenen Spalten nicht verschieben (siehe google/tabelle.js).
 export const ALL_FIELDS = SECTIONS.flatMap((s) => (s.special === 'geo' ? GEO_FIELDS : s.fields || []))
 
 export function emptyBurg(id) {

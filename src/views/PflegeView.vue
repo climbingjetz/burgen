@@ -8,13 +8,14 @@ import { useKatalog } from '../composables/useKatalog.js'
 import { toast } from '../composables/toast.js'
 import { download, today } from '../utils/export.js'
 import { mb } from '../utils/format.js'
-import { zaehleOffen, autoSync } from '../sync.js'
+import { zaehleOffen, autoSync, syncState, jetztHochladen } from '../sync.js'
+import { lageErmitteln, lageAnwenden } from '../lage.js'
 import {
   sicherungState, kannOrdner, zielLaden, ordnerWaehlen, aufInternWechseln, freigeben, autoSicherung, generationen,
   sicherungLesen, wiederherstellen, DB_GENERATIONEN, BILD_GENERATIONEN, DB_ABSTAND, BILD_ABSTAND,
 } from '../sicherung.js'
 
-const { label, reload } = useKatalog()
+const { label, reload, entries } = useKatalog()
 
 // ---------- Überblick ----------
 const burgen = ref([])
@@ -191,6 +192,7 @@ const pruefungen = computed(() => {
     { key: 'feld', titel: 'Feld-Entwürfe (noch nachzuarbeiten)', ico: '✏️', liste: B.filter((b) => b.status === 'feld'), sammel: true },
     { key: 'art', titel: 'Ohne Burgtyp', ico: '🏰', liste: B.filter((b) => !b.art) },
     { key: 'land', titel: 'Ohne Land / Region', ico: '🗺️', liste: B.filter((b) => !b.land || !b.region) },
+    { key: 'landkreis', titel: 'Ohne Landkreis (Koordinaten vorhanden)', ico: '🧭', liste: B.filter((b) => hasCoords(b) && !b.landkreis), lage: true },
     { key: 'ungenau', titel: 'Ungenaue GPS-Position (> 50 m)', ico: '🎯', liste: B.filter((b) => Number(b.genauigkeit) > 50) },
     { key: 'unbenannt', titel: 'Ohne richtigen Namen', ico: '❓', liste: B.filter((b) => !b.name || /^Unbenannt /.test(b.name)) },
     { key: 'dublette', titel: 'Mögliche Doppelerfassungen', ico: '👯', paare: dubletten },
@@ -207,6 +209,45 @@ async function alleVollstaendig(p) {
   await zaehleOffen()
   toast('Status geändert ✓')
   autoSync()
+}
+
+// Landkreis usw. für alle Burgen mit Koordinaten nachtragen.
+// Vorher abgleichen: sonst könnte ein veralteter Stand dieses Geräts neuere Änderungen vom anderen Gerät überschreiben.
+const lageText = ref('')
+async function lageErgaenzen() {
+  if (!navigator.onLine) return toast('Dafür wird eine Internetverbindung gebraucht.')
+  if (syncState.laeuft) return toast('Bitte warten – der Abgleich läuft noch.')
+  lageText.value = 'Gleiche zuerst ab …'
+  let n = 0
+  let leer = 0
+  try {
+    if (syncState.verbunden) await jetztHochladen()
+    const liste = (await listBurgen()).filter((b) => hasCoords(b) && !b.landkreis)
+    for (const [i, { id }] of liste.entries()) {
+      lageText.value = `${i + 1} von ${liste.length} …`
+      const b = await db.burgen.get(id)
+      if (!b) continue
+      const lage = await lageErmitteln(b.lat, b.lon)
+      if (!lage) {
+        leer++
+        continue
+      }
+      lageAnwenden(b, lage, entries.value)
+      if (!b.landkreis) leer++
+      else {
+        await saveBurg(b, await getBilder(id))
+        n++
+      }
+    }
+    toast(`${n} Burg(en) ergänzt ✓${leer ? ` – für ${leer} wurde kein Landkreis gefunden` : ''}`, 5000)
+  } catch (e) {
+    alert(`Abgebrochen (${n} Burg(en) ergänzt): ${e.message}`)
+  } finally {
+    lageText.value = ''
+    await ladeUeberblick()
+    await zaehleOffen()
+    if (n) autoSync()
+  }
 }
 
 onMounted(async () => {
@@ -334,6 +375,7 @@ onMounted(async () => {
                 <strong>{{ b.name || b.id }}</strong> <span class="hint">{{ sachlich(b) }}</span>
               </router-link>
               <button v-if="p.sammel" class="btn small" @click="alleVollstaendig(p)">Alle als „Vollständig“ markieren</button>
+              <button v-if="p.lage" class="btn small" :disabled="!!lageText" @click="lageErgaenzen">{{ lageText ? '⏳ ' + lageText : '🧭 Landkreise aus den Koordinaten ergänzen' }}</button>
             </template>
           </div>
         </li>

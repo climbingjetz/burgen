@@ -17,6 +17,8 @@ import { db } from './db.js'
 import { getBilder, katalogStand, setKatalogStand } from './store.js'
 import { loadKatalog } from './composables/useKatalog.js'
 import { kompakt, kompaktStand, kompaktSpeichern } from './kompakt.js'
+import { NEUE_FELDER } from './google/tabelle.js'
+import { geraetId, geraetName, standKennung, geraeteAusMeta } from './geraete.js'
 
 export const syncState = reactive({
   laeuft: false,
@@ -191,6 +193,16 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
       const r = remoteBurgen.get(id)
       const grab = graeber.get(id)
 
+      // Neue Felder, die eine ältere App-Version auf einer der beiden Seiten nicht kannte, von der anderen übernehmen
+      if (l && r && !r.geloescht) {
+        const fehlt = {}
+        for (const k of NEUE_FELDER) {
+          if (r[k] === undefined && l[k] !== undefined) r[k] = l[k]
+          else if (l[k] === undefined && r[k] !== undefined) l[k] = fehlt[k] = r[k]
+        }
+        if (Object.keys(fehlt).length) await db.burgen.update(id, fehlt)
+      }
+
       // 1) lokal gelöscht
       if (grab && !l) {
         if (r && !r.geloescht) {
@@ -328,20 +340,36 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
     const remoteDateien = await dateienAbgleichen(remote, R.dateien || [], remoteBurgen, log)
 
     const jetzt = new Date().toISOString()
-    const schreibeTabelle = () =>
-      remote.speichern({
+    const schreibeTabelle = async () => {
+      const meta = {
+        katalogGeaendert: katalogStand(),
+        kompaktGeaendert: kStand || kRemote,
+      }
+      // Eintrag dieses Geräts für die Status-Übersicht; Einträge anderer Geräte bleiben erhalten
+      const geraete = Object.fromEntries(Object.entries(R.meta).filter(([k]) => k.startsWith('geraet.')))
+      const lokalB = await db.bilder.toArray()
+      const lokalD = await db.dateien.toArray()
+      geraete[`geraet.${geraetId()}`] = JSON.stringify({
+        name: geraetName(),
+        zeit: new Date().toISOString(),
+        stand: standKennung([...remoteBurgen.values()], [...remoteDateien.values()], meta),
+        hoch: lokalB.filter((b) => b.blob && !b.driveId).length + lokalD.filter((d) => d.blob && !d.driveId && !d.geloescht).length,
+        runter: lokalB.filter((b) => !b.blob && b.driveId).length,
+      })
+      return remote.speichern({
         burgen: [...remoteBurgen.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'de')),
         bilder: [...remoteBilder.values()].flat().sort((a, b) => a.burgId.localeCompare(b.burgId) || a.pos - b.pos),
         katalog,
         dateien: [...remoteDateien.values()].sort((a, b) => a.burgId.localeCompare(b.burgId) || (a.erstellt || '').localeCompare(b.erstellt || '')),
         meta: {
-          katalogGeaendert: katalogStand(),
-          kompaktGeaendert: kStand || kRemote,
+          ...meta,
+          ...geraete,
           kompaktConfig: kStand ? JSON.stringify({ felder: kompakt.felder, startAufHandy: kompakt.startAufHandy }) : R.meta.kompaktConfig || '',
           letzterAbgleich: jetzt,
           format: '1',
         },
       })
+    }
 
     syncState.aktuell = 'Schreibe Tabelle …'
     syncState.aktuellId = ''
@@ -564,6 +592,7 @@ async function bilderUebertragen(remote, hoch, runter, remoteBilder, schreibeTab
         const blob = await remote.herunterladen(b.driveId)
         const cur = await db.bilder.get(b.id)
         if (cur && !cur.blob) await db.bilder.update(b.id, { blob })
+        tabelleNeu = true // Geräte-Eintrag in der Tabelle auf den neuen Stand bringen
         stat.bilderRunter++
       } catch (e) {
         if (e.netz || e.anmeldung) throw e
@@ -628,6 +657,49 @@ export async function jetztHochladen() {
   pauseStufe = 0
   if (syncState.laeuft) return
   return synchronisiere(await driveRemote(), { erzwingen: true })
+}
+
+// Vergleicht dieses Gerät Burg für Burg mit der Cloud, ohne etwas zu ändern (für die Status-Übersicht).
+export async function pruefeCloud({ interaktiv = false } = {}) {
+  const { anmelden, hatGueltigesToken } = await import('./google/auth.js')
+  if (!hatGueltigesToken()) {
+    if (!interaktiv) return null
+    await anmelden()
+    syncState.brauchtAnmeldung = false
+  }
+  const remote = await driveRemote()
+  await remote.init()
+  const R = await remote.laden()
+  const [burgen, graeber, bilder, dateien] = await Promise.all([db.burgen.toArray(), db.geloescht.toArray(), db.bilder.toArray(), db.dateien.toArray()])
+  const lokal = new Map(burgen.map((b) => [b.id, b]))
+  const fern = new Map(R.burgen.map((b) => [b.id, b]))
+  const geloescht = new Set(graeber.map((g) => g.id))
+  const e = { zeit: new Date().toISOString(), gleich: 0, nurHier: [], nurCloud: [] }
+  for (const id of new Set([...lokal.keys(), ...fern.keys()])) {
+    const l = lokal.get(id)
+    const r = fern.get(id)
+    const name = l?.name || r?.name || id
+    if (!l) {
+      if (!r.geloescht) (geloescht.has(id) ? e.nurHier : e.nurCloud).push({ id, name })
+    } else if (!r) e.nurHier.push({ id, name })
+    else if (r.geloescht) ((l.geaendert || '') > r.geloescht ? e.nurHier : e.nurCloud).push({ id, name })
+    else if ((l.geaendert || '') > (r.geaendert || '')) e.nurHier.push({ id, name })
+    else if ((l.geaendert || '') < (r.geaendert || '')) e.nurCloud.push({ id, name })
+    else e.gleich++
+  }
+  // Kataloge und Kompakt-Einstellungen
+  e.einstellungenHier = katalogStand() > (R.meta.katalogGeaendert || '') || kompaktStand() > (R.meta.kompaktGeaendert || '')
+  e.einstellungenCloud = katalogStand() < (R.meta.katalogGeaendert || '') || kompaktStand() < (R.meta.kompaktGeaendert || '')
+  // Bilder und Dateien, die in der Tabelle stehen, deren Inhalt aber noch auf einem anderen Gerät wartet
+  const hierB = new Set(bilder.filter((b) => b.blob).map((b) => b.id))
+  const hierD = new Set(dateien.filter((d) => d.blob).map((d) => d.id))
+  e.andereBilder = R.bilder.filter((b) => b.id && !b.driveId && !hierB.has(b.id)).length
+  e.andereDateien = (R.dateien || []).filter((d) => d.id && !d.driveId && !d.geloescht && !hierD.has(d.id)).length
+  const alleD = new Set(dateien.map((d) => d.id))
+  e.dateienCloud = (R.dateien || []).filter((d) => d.id && !d.geloescht && !alleD.has(d.id)).length
+  const stand = standKennung(R.burgen, R.dateien || [], R.meta)
+  e.geraete = geraeteAusMeta(R.meta).map((g) => ({ ...g, aktuell: g.stand === stand }))
+  return e
 }
 
 // Wiederholt automatisch, sobald Netz da ist / besser wird / die App wieder sichtbar ist

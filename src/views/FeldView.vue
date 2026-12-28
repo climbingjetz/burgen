@@ -1,11 +1,13 @@
 <script setup>
 // Kompaktmodus: schnelle Ersterfassung im Gelände. Aufbau gemäß kompakt.js (konfigurierbar).
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { emptyBurg } from '../fields.js'
 import { newId, saveBurg, addDatei } from '../store.js'
 import { toast } from '../composables/toast.js'
 import { autoSync } from '../sync.js'
 import { kompakt, feldDef, vorbelegung, vorbelegungSpeichern } from '../kompakt.js'
+import { useKatalog } from '../composables/useKatalog.js'
+import { lageErmitteln, lageAnwenden, LAGE_FELDER } from '../lage.js'
 import GpsButton from '../components/GpsButton.vue'
 import BilderEditor from '../components/BilderEditor.vue'
 import MapPicker from '../components/MapPicker.vue'
@@ -24,6 +26,27 @@ function neueBurg() {
 }
 
 const form = ref(neueBurg())
+const { entries } = useKatalog()
+// Vorbelegte Werte (Land, Region …) dürfen durch die Koordinaten ersetzt werden, selbst eingegebene nicht
+const vorbelegt = () => Object.fromEntries(LAGE_FELDER.map((k) => [k, form.value[k]]))
+let autoWerte = vorbelegt()
+const lageText = ref('')
+watch(
+  () => [form.value.lat, form.value.lon],
+  async ([lat, lon]) => {
+    lageText.value = ''
+    if (lat == null || lon == null || !navigator.onLine) return
+    const ziel = form.value
+    try {
+      const lage = await lageErmitteln(lat, lon)
+      if (form.value !== ziel || ziel.lat !== lat || ziel.lon !== lon || !lage) return
+      lageAnwenden(ziel, lage, entries.value, autoWerte)
+      lageText.value = [ziel.gemeinde, ziel.landkreis].filter(Boolean).join(', ')
+    } catch {
+      /* kein Netz – lässt sich später unter Pflege nachholen */
+    }
+  },
+)
 const bilder = ref([])
 const dateien = ref([]) // gesammelte Zusatzdateien, werden mit der Burg gespeichert
 const runde = ref(0) // erzwingt neuen GPS-Start nach dem Speichern
@@ -60,6 +83,7 @@ async function speichern() {
 
     zuletzt.value = rec
     form.value = neueBurg()
+    autoWerte = vorbelegt()
     bilder.value = []
     dateien.value = []
     runde.value++
@@ -98,6 +122,7 @@ async function speichern() {
           ✓ {{ form.lat }}, {{ form.lon }}
           <span v-if="form.genauigkeit != null">(±{{ form.genauigkeit }} m)</span>
           <span v-if="form.hoehe != null">· {{ form.hoehe }} m</span>
+          <div v-if="lageText" class="hint">{{ lageText }} (© OpenStreetMap)</div>
         </div>
         <MapPicker v-if="form.lat != null" :lat="form.lat" :lon="form.lon" height="220px" @pick="karte" />
       </section>

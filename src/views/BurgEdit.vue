@@ -1,7 +1,7 @@
 <script setup>
-import { ref, watch, nextTick } from 'vue'
+import { ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
-import { SECTIONS, emptyBurg } from '../fields.js'
+import { SECTIONS, emptyBurg, hasCoords } from '../fields.js'
 import { getBurg, getBilder, saveBurg, deleteBurg, newId } from '../store.js'
 import { useKatalog } from '../composables/useKatalog.js'
 import { toast } from '../composables/toast.js'
@@ -14,6 +14,10 @@ import BilderEditor from '../components/BilderEditor.vue'
 import FeldEingabe from '../components/FeldEingabe.vue'
 import CloudChip from '../components/CloudChip.vue'
 import DateienEditor from '../components/DateienEditor.vue'
+import Abschnitt from '../components/Abschnitt.vue'
+import WikiVorschlag from '../components/WikiVorschlag.vue'
+import { alleAbschnitte, abschnittSetzen } from '../composables/abschnitte.js'
+import { lageErmitteln, lageAnwenden } from '../lage.js'
 import { useQgisExport } from '../composables/useQgisExport.js'
 
 const route = useRoute()
@@ -28,6 +32,8 @@ const fehler = ref('')
 const bildBusy = ref(false)
 const speichert = ref(false)
 let bereit = false
+let eigene = false // wurde von Hand etwas geändert (nicht nur die automatische Lage)?
+let automatik = false
 
 async function load() {
   bereit = false
@@ -44,11 +50,73 @@ async function load() {
     istNeu.value = false
   }
   dirty.value = false
+  eigene = false
+  lageLeeren()
   await nextTick()
   bereit = true
+  if (hasCoords(burg.value) && !burg.value.landkreis) lagePruefen()
 }
+// ---------- Landkreis usw. aus den Koordinaten ----------
+const lageInfo = ref({ text: '', abweichung: null })
+let autoWerte = {}
+let lageNr = 0
+let lageTimer
+function lageLeeren() {
+  clearTimeout(lageTimer)
+  lageNr++
+  autoWerte = {}
+  lageInfo.value = { text: '', abweichung: null }
+}
+async function lagePruefen() {
+  const nr = ++lageNr
+  const b = burg.value
+  if (!hasCoords(b)) return (lageInfo.value = { text: '', abweichung: null })
+  if (!navigator.onLine) return (lageInfo.value = { text: 'Offline – Landkreis und Ort werden später aus den Koordinaten ergänzt.', abweichung: null })
+  lageInfo.value = { text: 'Ermittle Landkreis …', abweichung: null }
+  try {
+    const lage = await lageErmitteln(b.lat, b.lon)
+    if (nr !== lageNr) return
+    if (!lage) return (lageInfo.value = { text: 'Zu diesen Koordinaten wurde kein Ort gefunden.', abweichung: null })
+    automatik = true
+    const { gesetzt, abweichend } = lageAnwenden(b, lage, entries.value, autoWerte)
+    await nextTick()
+    automatik = false
+    const ort = [lage.gemeinde, lage.landkreis].filter(Boolean).join(', ')
+    if (gesetzt.length) toast(`Lage aus den Koordinaten ergänzt: ${ort}`, 4000)
+    lageInfo.value = { text: `Laut Koordinaten: ${ort || '–'}`, abweichung: abweichend.length ? lage : null }
+  } catch {
+    if (nr === lageNr) lageInfo.value = { text: 'Landkreis konnte gerade nicht ermittelt werden.', abweichung: null }
+  }
+}
+function lageUebernehmen() {
+  lageAnwenden(burg.value, lageInfo.value.abweichung, entries.value, autoWerte, true)
+  lageInfo.value.abweichung = null
+}
+watch(() => [burg.value?.lat, burg.value?.lon], () => {
+  if (!bereit) return
+  clearTimeout(lageTimer)
+  lageNr++
+  lageTimer = setTimeout(lagePruefen, 1000)
+})
+onBeforeUnmount(lageLeeren)
+
+// ---------- klappbare Bereiche ----------
+const TITEL = SECTIONS.flatMap((s) => (s.special === 'bilder' ? [s.title, 'Dateien'] : [s.title])).concat('Export & Verwaltung')
+const wikiAnzahl = ref(0)
+function kurzinfo(s) {
+  const b = burg.value
+  if (s.special === 'geo') return hasCoords(b) ? `${b.lat}, ${b.lon}` : 'keine Koordinaten'
+  if (s.special === 'bilder') return bilder.value.length ? `${bilder.value.length} von 4` : 'keine'
+  const n = s.fields.filter((f) => (Array.isArray(b[f.key]) ? b[f.key].length : b[f.key])).length
+  return `${n} von ${s.fields.length} ausgefüllt`
+}
+
 watch(() => route.params.id, (id) => id && load(), { immediate: true })
-watch([burg, bilder], () => bereit && (dirty.value = true), { deep: true })
+watch([burg, bilder], () => {
+  if (!bereit) return
+  dirty.value = true
+  if (!automatik) eigene = true
+}, { deep: true })
 
 // Region zurücksetzen, wenn sie nicht zum gewählten Land passt
 watch(
@@ -61,12 +129,13 @@ watch(
 )
 
 onBeforeRouteLeave(() => {
-  if (dirty.value && !confirm('Es gibt ungespeicherte Änderungen. Wirklich verlassen?')) return false
+  if (dirty.value && eigene && !confirm('Es gibt ungespeicherte Änderungen. Wirklich verlassen?')) return false
 })
 
 async function speichern() {
   if (!burg.value.name?.trim()) {
     fehler.value = 'Bitte einen Namen eingeben.'
+    abschnittSetzen('Identifikation', true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
     return
   }
@@ -176,10 +245,14 @@ const zeit = (iso) => (iso ? new Date(iso).toLocaleString('de-DE') : '–')
 
     <p v-if="fehler" class="fehler card">{{ fehler }}</p>
 
+    <div class="klapp-alle">
+      <button type="button" class="btn small" @click="alleAbschnitte(TITEL, true)">Alle aufklappen</button>
+      <button type="button" class="btn small" @click="alleAbschnitte(TITEL, false)">Alle zuklappen</button>
+    </div>
+
     <template v-for="s in SECTIONS" :key="s.title">
       <!-- Geodaten -->
-      <section v-if="s.special === 'geo'" class="card">
-        <h2>{{ s.title }}</h2>
+      <Abschnitt v-if="s.special === 'geo'" v-slot="{ offen }" :titel="s.title" :info="kurzinfo(s)">
         <GpsButton @take="gpsUebernehmen" />
         <div class="grid">
           <div class="field">
@@ -207,26 +280,28 @@ const zeit = (iso) => (iso ? new Date(iso).toLocaleString('de-DE') : '–')
             <input :value="zeit(burg.gpsZeit)" readonly />
           </div>
         </div>
-        <MapPicker :lat="burg.lat" :lon="burg.lon" @pick="kartePick" />
+        <MapPicker v-if="offen" :lat="burg.lat" :lon="burg.lon" @pick="kartePick" />
         <p class="hint">In die Karte klicken oder die Markierung ziehen, um die Position zu setzen. Oben rechts lässt sich auf Luftbild umschalten.</p>
-      </section>
+      </Abschnitt>
 
       <!-- Bilder -->
       <template v-else-if="s.special === 'bilder'">
-      <section class="card">
-        <h2>{{ s.title }}</h2>
+      <Abschnitt :titel="s.title" :info="kurzinfo(s)">
         <BilderEditor v-model="bilder" @busy="bildBusy = $event" @gps="fotoGps" />
-      </section>
-      <section class="card">
-        <h2>Dateien <small>Notizen, Sprachaufnahmen, Videos, Dokumente</small></h2>
+      </Abschnitt>
+      <Abschnitt titel="Dateien" info="Notizen, Sprachaufnahmen, Videos, Dokumente">
         <DateienEditor v-if="!istNeu" :burg-id="burg.id" />
         <p v-else class="hint">Bitte die Burg zuerst speichern, dann können Dateien abgelegt werden.</p>
-      </section>
+      </Abschnitt>
       </template>
 
       <!-- normale Feldgruppen -->
-      <section v-else class="card">
-        <h2>{{ s.title }}</h2>
+      <Abschnitt v-else :titel="s.title" :info="kurzinfo(s)" :hinweis="s.title === 'Links' && wikiAnzahl ? 'Wikipedia-Vorschlag' : ''">
+        <p v-if="s.title === 'Lage' && lageInfo.text" class="hint lage-info">
+          {{ lageInfo.text }} <span class="osm">© OpenStreetMap-Mitwirkende</span>
+          <button v-if="lageInfo.abweichung" type="button" class="btn small" @click="lageUebernehmen">Übernehmen</button>
+        </p>
+        <WikiVorschlag v-if="s.title === 'Links'" :key="burg.id" :burg="burg" @anzahl="wikiAnzahl = $event" />
         <div class="grid">
           <div
             v-for="f in s.fields"
@@ -238,11 +313,10 @@ const zeit = (iso) => (iso ? new Date(iso).toLocaleString('de-DE') : '–')
             <FeldEingabe :f="f" :burg="burg" />
           </div>
         </div>
-      </section>
+      </Abschnitt>
     </template>
 
-    <section class="card">
-      <h2>Export &amp; Verwaltung</h2>
+    <Abschnitt titel="Export &amp; Verwaltung">
       <div class="row">
         <button class="btn primary" :disabled="pdfBusy" @click="pdf">📄 {{ pdfBusy ? 'PDF wird erstellt …' : 'PDF-Datenblatt' }}</button>
         <button class="btn" :disabled="odtBusy" title="Textdokument für LibreOffice, Word & Co. (bearbeitbar)" @click="odt">📝 {{ odtBusy ? 'Dokument wird erstellt …' : 'Textdokument (ODT)' }}</button>
@@ -256,6 +330,6 @@ const zeit = (iso) => (iso ? new Date(iso).toLocaleString('de-DE') : '–')
       <p class="hint">
         ID {{ burg.id }} · erstellt {{ zeit(burg.erstellt) }} · geändert {{ zeit(burg.geaendert) }} · Version {{ burg.version }}
       </p>
-    </section>
+    </Abschnitt>
   </div>
 </template>

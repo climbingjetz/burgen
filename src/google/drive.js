@@ -4,7 +4,7 @@
 //   └── Bilder/
 //       └── B-20261124-153012_Burg_Hohenzollern/  01.jpg … 04.jpg
 import { getToken, tokenVerwerfen, anmelden, hatGueltigesToken } from './auth.js'
-import { BURG_COLS, BILD_COLS, KAT_COLS, DATEI_COLS, zuZeilen, ausZeilen } from './tabelle.js'
+import { BILD_COLS, KAT_COLS, DATEI_COLS, zuZeilen, ausZeilen, burgZeilen, burgenAusZeilen } from './tabelle.js'
 
 const DRIVE = 'https://www.googleapis.com/drive/v3/files'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files'
@@ -369,7 +369,7 @@ export class DriveRemote {
     const [burgen, bilder, katalog, meta, dateien] = r.valueRanges.map((v) => v.values || [])
     return {
       dateien: ausZeilen(dateien),
-      burgen: ausZeilen(burgen),
+      burgen: burgenAusZeilen(burgen),
       bilder: ausZeilen(bilder),
       katalog: ausZeilen(katalog),
       meta: Object.fromEntries(meta.slice(1).map(([k, v]) => [k, v == null ? '' : String(v)])),
@@ -379,7 +379,7 @@ export class DriveRemote {
   async speichern({ burgen, bilder, katalog, meta, dateien = [] }) {
     const daten = {
       Dateien: zuZeilen(DATEI_COLS, dateien),
-      Burgen: zuZeilen(BURG_COLS, burgen),
+      Burgen: burgZeilen(burgen),
       Bilder: zuZeilen(BILD_COLS, bilder),
       Katalog: zuZeilen(KAT_COLS, katalog),
       Meta: [['schluessel', 'wert'], ...Object.entries(meta)],

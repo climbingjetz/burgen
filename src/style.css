@@ -346,3 +346,50 @@ h3 { font-size: 0.95rem; margin: 1.25rem 0 0.5rem; }
 @media (max-width: 760px) {
   .sicherung-plan { grid-template-columns: 1fr; }
 }
+
+/* ---------- Status-Übersicht ---------- */
+.status-knopf {
+  color: #fff; background: rgba(255,255,255,0.18); text-decoration: none; font-size: 0.8rem; white-space: nowrap;
+  padding: 0.3rem 0.7rem; border-radius: 999px;
+}
+.status-knopf.offen { background: #fbefdc; color: #6b4300; }
+.status-knopf.lokal { background: rgba(255,255,255,0.1); }
+.urteil { display: flex; gap: 0.9rem; align-items: center; }
+.urteil p { margin: 0.2rem 0 0; font-size: 0.9rem; }
+.urteil-ico { font-size: 1.8rem; line-height: 1; }
+.urteil.gruen, .ampel.gruen { background: #e6f2e7; color: var(--ok); border-color: #c8e1cb; }
+.urteil.gelb, .ampel.gelb { background: #fbefdc; color: #6b4300; border-color: #ecd3a8; }
+.urteil.blau { background: #e3eef8; color: #164f78; border-color: #c4d9ec; }
+.urteil.grau, .ampel.grau { background: #eee9e3; color: #5d534c; }
+.status-knoepfe { margin-bottom: 1rem; }
+.status-liste { list-style: none; margin: 0 0 0.75rem; padding: 0; }
+.status-liste li { display: flex; flex-wrap: wrap; gap: 0.3rem 0.75rem; align-items: center; padding: 0.55rem 0; border-bottom: 1px solid var(--line); }
+.status-name { flex: 1 1 14rem; }
+.ampel { font-size: 0.82rem; padding: 3px 10px; border-radius: 12px; }
+
+/* ---------- Klappbare Bereiche ---------- */
+.klapp-alle { display: flex; gap: 0.5rem; justify-content: flex-end; margin-bottom: 0.75rem; }
+.abschnitt { padding: 0; }
+.abschnitt > h2 { margin: 0; }
+.abschnitt-kopf {
+  width: 100%; display: flex; align-items: center; gap: 0.6rem; padding: 0.8rem 1rem; min-height: 48px;
+  background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.abschnitt .pfeil { transition: transform 0.15s; transform: rotate(90deg); flex: none; }
+.abschnitt.zu .pfeil { transform: none; }
+.abschnitt-titel { flex: none; }
+.abschnitt-info { margin-left: auto; color: var(--muted); font-weight: normal; font-size: 0.82rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.abschnitt-hinweis { background: #fbefdc; color: #6b4300; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; }
+.abschnitt-inhalt { padding: 0 1rem 1rem; }
+.abschnitt.zu { margin-bottom: 0.5rem; }
+.lage-info { margin: 0 0 0.5rem; }
+.lage-info .osm { opacity: 0.75; font-size: 0.75rem; }
+
+/* ---------- Wikipedia-Vorschlag ---------- */
+.wiki { background: #f5f1ec; border-radius: 8px; padding: 0.75rem; }
+.wiki-kopf { margin: 0 0 0.5rem; }
+.wiki-leer { margin: 0; }
+.wiki-treffer { display: flex; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+.wiki-treffer img { width: 96px; height: 72px; object-fit: cover; border-radius: 6px; flex: none; }
+.wiki-text { min-width: 0; }
+.wiki-text p { margin: 0.25rem 0 0.5rem; font-size: 0.88rem; }
