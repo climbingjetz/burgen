@@ -10,7 +10,7 @@ import { ALL_FIELDS, STATUS, hasCoords } from '../fields.js'
 import { aktiv, appTitel, dateiName, WORT, anzahlWort } from '../datenbanken.js'
 import { db } from '../db.js'
 import { getBilder } from '../store.js'
-import { qml, projekt, EBENE, QGIS_VERSION } from './qgisStil.js'
+import { qml, projekt, mitSpalte, EBENE, QGIS_VERSION } from './qgisStil.js'
 import { dateiBasis, today } from './export.js'
 
 const SRS = 4326
@@ -58,7 +58,7 @@ async function katalogWerte() {
 }
 
 function wert(f, b, label) {
-  const v = b[f.key]
+  const v = b[f.quelle || f.key]
   if (v == null || v === '') return null
   if (f.type === 'kat') return label(f.katalog, v) || v
   if (f.type === 'katMulti') return (v || []).map((k) => label(f.katalog, k)).join(', ') || null
@@ -102,7 +102,7 @@ export async function erzeugeGeopackageZip(list, label, onFortschritt = () => {}
 
   const bildSpalten = []
   for (let i = 1; i <= 4; i++) bildSpalten.push({ key: `bild${i}`, type: 'text' }, { key: `bild${i}_text`, type: 'text' })
-  const felder = [{ key: 'id', type: 'text' }, ...ALL_FIELDS, ...bildSpalten, { key: 'erstellt', type: 'text' }, { key: 'geaendert', type: 'text' }]
+  const felder = [{ key: 'id', type: 'text' }, ...ALL_FIELDS.map(mitSpalte), ...bildSpalten, { key: 'erstellt', type: 'text' }, { key: 'geaendert', type: 'text' }]
   const spalten = felder.map((f) => f.key)
 
   const jetzt = new Date().toISOString().replace(/\.\d+Z$/, 'Z')

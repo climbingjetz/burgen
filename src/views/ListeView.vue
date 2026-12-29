@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { WORT, anzahlWort, aktiv } from '../datenbanken.js'
 import { listBurgen, getHauptbilder, listPapierkorb } from '../store.js'
-import { STATUS, hasCoords } from '../fields.js'
+import { STATUS, EIGENE, hasCoords } from '../fields.js'
 import { useKatalog } from '../composables/useKatalog.js'
 import { exportiere } from '../utils/export.js'
 import { toast } from '../composables/toast.js'
@@ -45,7 +45,7 @@ const gefiltert = computed(() => {
   const s = q.value.trim().toLowerCase()
   return burgen.value.filter(
     (b) =>
-      (!s || [b.name, b.altNamen, b.gemeinde, b.landkreis, b.tags, b.id].join(' ').toLowerCase().includes(s)) &&
+      (!s || [b.name, b.altNamen, b.gemeinde, b.landkreis, b.tags, b.id, ...EIGENE.filter((f) => ['text', 'textarea'].includes(f.type)).map((f) => b[f.key])].join(' ').toLowerCase().includes(s)) &&
       (!nurOffene.value || nichtInCloud(b)) &&
       (!fStatus.value || b.status === fStatus.value) &&
       (!fArt.value || b.art === fArt.value) &&

@@ -1,16 +1,22 @@
 // Umwandlung zwischen App-Datensätzen und Tabellenzeilen im Google Sheet.
 // Spalten werden über die Kopfzeile zugeordnet – neue Felder werden einfach angehängt.
-import { ALL_FIELDS } from '../fields.js'
+import { ALL_FIELDS, EIGENE } from '../fields.js'
+import { istBurgen } from '../datenbanken.js'
+import { istEigen, eigeneSchluessel } from '../eigeneFelder.js'
+
+// Eigene Felder stehen gesammelt in der Spalte "eigeneFelder": { id, e_…: Wert }. So bleiben Zahlen und Mehrfachauswahlen
+// erhalten, und die Spalten hängen nicht davon ab, welche Felder ein Gerät schon kennt.
+const STANDARD = ALL_FIELDS.filter((f) => !EIGENE.includes(f))
 
 const TYP = Object.fromEntries(ALL_FIELDS.map((f) => [f.key, f.type]))
 
 // Später ergänzte Felder stehen hinter allen alten Spalten. Ein Gerät mit alter App-Version schreibt nur die alten
 // Spalten; die neuen bleiben dann stehen und können zur falschen Zeile gehören. "zusatzId" deckt das auf:
 // Passt sie nicht zur "id", werden die neuen Felder dieser Zeile ignoriert.
-export const NEUE_FELDER = ALL_FIELDS.filter((f) => f.neu).map((f) => f.key)
+export const NEUE_FELDER = STANDARD.filter((f) => f.neu).map((f) => f.key)
 export const BURG_COLS = [
-  'id', ...ALL_FIELDS.filter((f) => !f.neu).map((f) => f.key), 'driveOrdner', 'erstellt', 'geaendert', 'version', 'geloescht',
-  ...NEUE_FELDER, 'zusatzId',
+  'id', ...STANDARD.filter((f) => !f.neu).map((f) => f.key), 'driveOrdner', 'erstellt', 'geaendert', 'version', 'geloescht',
+  ...NEUE_FELDER, 'zusatzId', ...(istBurgen ? [] : ['eigeneFelder']),
 ]
 export const BILD_COLS = ['id', 'burgId', 'pos', 'dateiname', 'driveId', 'caption', 'datum', 'lat', 'lon', 'hoehe']
 export const DATEI_COLS = ['id', 'burgId', 'name', 'typ', 'groesse', 'driveId', 'notiz', 'erstellt', 'geaendert', 'geloescht']
@@ -41,13 +47,27 @@ export function ausZeilen(values = []) {
     .map((z) => Object.fromEntries(kopf.map((k, i) => [k, wertLesen(k, z[i])])))
 }
 
-export const burgZeilen = (burgen) => zuZeilen(BURG_COLS, burgen.map((b) => ({ ...b, zusatzId: b.id })))
+function eigeneSchreiben(b) {
+  const keys = eigeneSchluessel(b).sort()
+  return keys.length ? JSON.stringify({ id: b.id, ...Object.fromEntries(keys.map((k) => [k, b[k]])) }) : ''
+}
+// Ein Gerät mit Version 2.0 lässt diese Spalte stehen, sie kann dann zu einer anderen Zeile gehören → nur mit passender id lesen
+function eigeneLesen(text, id) {
+  try {
+    const o = JSON.parse(text || 'null')
+    return o?.id === id ? Object.fromEntries(Object.entries(o).filter(([k]) => istEigen(k))) : {}
+  } catch {
+    return {}
+  }
+}
+
+export const burgZeilen = (burgen) => zuZeilen(BURG_COLS, burgen.map((b) => ({ ...b, zusatzId: b.id, eigeneFelder: eigeneSchreiben(b) })))
 
 export function burgenAusZeilen(values) {
   return ausZeilen(values)
     .filter((b) => b.id)
-    .map(({ zusatzId, ...b }) => {
+    .map(({ zusatzId, eigeneFelder, ...b }) => {
       if (zusatzId !== b.id) for (const k of NEUE_FELDER) delete b[k]
-      return b
+      return { ...b, ...eigeneLesen(eigeneFelder, b.id) }
     })
 }

@@ -71,6 +71,7 @@ const zeit = (iso) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium
             </span>
             <span v-if="d.id === aktiv.id" class="ampel gruen">✓ geöffnet</span>
             <button v-else class="btn small primary" :disabled="wechselt" @click="wechseln(d.id, '/')">Öffnen</button>
+            <button v-if="d.id !== BURGEN" class="btn small" :disabled="wechselt" @click="wechseln(d.id, '/felder')">Eigene Felder</button>
             <button v-if="d.id !== BURGEN" class="btn small" @click="aendern(d)">Umbenennen</button>
             <button v-if="d.id !== aktiv.id" class="btn small" @click="datenbankAusblenden(d.id, !d.ausgeblendet)">{{ d.ausgeblendet ? 'Einblenden' : 'Ausblenden' }}</button>
           </template>
@@ -97,7 +98,7 @@ const zeit = (iso) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium
         <button class="btn primary" type="submit">+ Datenbank anlegen</button>
       </form>
       <p class="hint">
-        Die neue Datenbank enthält noch keine Einträge und hat dieselben Felder wie die anderen. Die Auswahllisten lassen sich danach unter „Kataloge“ anpassen.
+        Die neue Datenbank enthält noch keine Einträge und hat dieselben Standardfelder wie die anderen. Unter „Eigene Felder“ kannst du weitere hinzufügen. Die Auswahllisten lassen sich danach unter „Kataloge“ anpassen.
         Nach dem Abgleich erscheint sie auch auf deinen anderen Geräten.
       </p>
     </section>

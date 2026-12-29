@@ -20,7 +20,8 @@ import { getBilder, katalogStand, setKatalogStand, inPapierkorb, papierkorbAufra
 import { loadKatalog } from './composables/useKatalog.js'
 import { kompakt, kompaktStand, kompaktSpeichern } from './kompakt.js'
 import { NEUE_FELDER } from './google/tabelle.js'
-import { dbSchluessel, kurzstandMerken } from './datenbanken.js'
+import { eigeneSchluessel, eigeneFelder, istEigen, felderJson, felderStand, felderUebernehmen, felderAus } from './eigeneFelder.js'
+import { dbSchluessel, istBurgen, kurzstandMerken } from './datenbanken.js'
 import { geraetId, geraetName, standKennung, geraeteAusMeta } from './geraete.js'
 
 export const syncState = reactive({
@@ -140,7 +141,7 @@ export async function zaehleOffen() {
 
   const l = syncState.letzter
   syncState.offenDaten = Object.values(neu).filter((c) => c.daten).length
-  syncState.offenSonst = (await db.geloescht.count()) + dLoeschen + (katalogStand() > (l || '') ? 1 : 0) + (kompaktStand() > (l || '') ? 1 : 0)
+  syncState.offenSonst = (await db.geloescht.count()) + dLoeschen + (katalogStand() > (l || '') ? 1 : 0) + (kompaktStand() > (l || '') ? 1 : 0) + (felderStand() > (l || '') ? 1 : 0)
   syncState.bilderHoch = hoch
   syncState.bytesHoch = bytes
   syncState.bilderRunter = runter
@@ -209,7 +210,7 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
         [...bilder].sort((a, b) => a.id.localeCompare(b.id)),
         katalog,
         [...dateien].sort((a, b) => a.id.localeCompare(b.id)),
-        meta.katalogGeaendert || '', meta.kompaktGeaendert || '',
+        meta.katalogGeaendert || '', meta.kompaktGeaendert || '', meta.felderConfig || '',
       ])
     const vorher = inhalt(R.burgen, R.bilder, R.katalog, R.dateien || [], R.meta)
 
@@ -231,7 +232,7 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
       // Neue Felder, die eine ältere App-Version auf einer der beiden Seiten nicht kannte, von der anderen übernehmen
       if (l && r && !r.geloescht) {
         const fehlt = {}
-        for (const k of NEUE_FELDER) {
+        for (const k of new Set([...NEUE_FELDER, ...eigeneSchluessel(l), ...eigeneSchluessel(r)])) {
           if (r[k] === undefined && l[k] !== undefined) r[k] = l[k]
           else if (l[k] === undefined && r[k] !== undefined) l[k] = fehlt[k] = r[k]
         }
@@ -346,21 +347,29 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
 
     await papierkorbAbgleichen(remoteBurgen, remoteBilder, R.dateien || [])
 
-    // Kataloge: die zuletzt geänderte Seite gewinnt komplett
+    // Kataloge: die zuletzt geänderte Seite gewinnt komplett. Ausnahme: Auswahlwerte eigener Felder, die die andere Seite
+    // noch gar nicht kennt. Sonst ginge die Auswahl verloren, wenn zwei Geräte gleichzeitig Felder anlegen.
+    const nurVon = (liste, bekannt) => liste.filter((k) => istEigen(k.katalog) && !bekannt.some((f) => f.key === k.katalog))
     const lokalStand = katalogStand()
     const remoteStand = R.meta.katalogGeaendert || ''
     let katalog
     if (!R.katalog.length || lokalStand > remoteStand) {
+      const dazu = nurVon(R.katalog, eigeneFelder).map((k) => ({ ...k, parent: k.parent || '' }))
+      if (dazu.length) {
+        await db.katalog.bulkAdd(dazu)
+        await loadKatalog()
+      }
       katalog = (await db.katalog.toArray()).map((k) => ohne(k, 'id'))
       if (!lokalStand) setKatalogStand(new Date().toISOString())
       if (R.katalog.length) log('Kataloge hochgeladen')
     } else if (remoteStand > lokalStand) {
-      katalog = R.katalog
+      const dazu = nurVon((await db.katalog.toArray()).map((k) => ohne(k, 'id')), felderAus(R.meta.felderConfig))
+      katalog = [...R.katalog, ...dazu]
       await db.transaction('rw', db.katalog, async () => {
         await db.katalog.clear()
-        await db.katalog.bulkAdd(R.katalog.map((k) => ({ ...k, parent: k.parent || '' })))
+        await db.katalog.bulkAdd(katalog.map((k) => ({ ...k, parent: k.parent || '' })))
       })
-      setKatalogStand(remoteStand)
+      setKatalogStand(dazu.length ? new Date().toISOString() : remoteStand)
       await loadKatalog()
       log('Kataloge aus Drive übernommen')
     } else {
@@ -380,6 +389,9 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
     }
     const kStand = kompaktStand()
 
+    // Eigene Felder: Feld für Feld zusammenführen
+    if (felderUebernehmen(R.meta.felderConfig)) log('Eigene Felder aus Drive übernommen')
+
     // Zusatzdateien: Metadaten abgleichen (Inhalte folgen in Phase 2)
     const remoteDateien = await dateienAbgleichen(remote, R.dateien || [], remoteBurgen, log)
 
@@ -389,6 +401,7 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
       const meta = {
         katalogGeaendert: katalogStand(),
         kompaktGeaendert: kStand || kRemote,
+        ...(istBurgen ? {} : { felderConfig: felderJson() }),
       }
       // Eintrag dieses Geräts für die Status-Übersicht; Einträge anderer Geräte bleiben erhalten
       const geraete = Object.fromEntries(Object.entries(R.meta).filter(([k]) => k.startsWith('geraet.')))
@@ -782,8 +795,9 @@ export async function pruefeCloud({ interaktiv = false } = {}) {
     else e.gleich++
   }
   // Kataloge und Kompakt-Einstellungen
-  e.einstellungenHier = katalogStand() > (R.meta.katalogGeaendert || '') || kompaktStand() > (R.meta.kompaktGeaendert || '')
-  e.einstellungenCloud = katalogStand() < (R.meta.katalogGeaendert || '') || kompaktStand() < (R.meta.kompaktGeaendert || '')
+  const fFern = felderStand(felderAus(R.meta.felderConfig))
+  e.einstellungenHier = katalogStand() > (R.meta.katalogGeaendert || '') || kompaktStand() > (R.meta.kompaktGeaendert || '') || felderStand() > fFern
+  e.einstellungenCloud = katalogStand() < (R.meta.katalogGeaendert || '') || kompaktStand() < (R.meta.kompaktGeaendert || '') || (!istBurgen && felderStand() < fFern)
   // Bilder und Dateien, die in der Tabelle stehen, deren Inhalt aber noch auf einem anderen Gerät wartet
   const lebt = (id) => fern.has(id) && !fern.get(id).geloescht
   const hierB = new Set(bilder.filter((b) => b.blob).map((b) => b.id))

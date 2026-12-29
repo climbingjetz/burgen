@@ -16,7 +16,7 @@ const COLS = [{ key: 'id' }, ...ALL_FIELDS, { key: 'erstellt' }, { key: 'geaende
 
 export function toCSV(list, label) {
   const esc = (s) => `"${String(s).replace(/"/g, '""')}"`
-  const lines = [COLS.map((c) => c.key).join(',')]
+  const lines = [COLS.map((c) => c.spalte || c.key).join(',')]
   for (const b of list) {
     lines.push(COLS.map((c) => { const v = val(c, b, label); return typeof v === 'number' ? String(v) : esc(v) }).join(','))
   }
@@ -59,7 +59,7 @@ export function toGeoJSON(list, label) {
       features: list.filter(hasCoords).map((b) => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: typeof b.hoehe === 'number' ? [b.lon, b.lat, b.hoehe] : [b.lon, b.lat] },
-        properties: Object.fromEntries(COLS.map((c) => [c.key, val(c, b, label)])),
+        properties: Object.fromEntries(COLS.map((c) => [c.spalte || c.key, val(c, b, label)])),
       })),
     },
     null,

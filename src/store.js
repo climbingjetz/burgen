@@ -3,6 +3,7 @@
 import { db } from './db.js'
 import { seedEntries, slug } from './katalogSeed.js'
 import { ALL_FIELDS } from './fields.js'
+import { felderJson, felderUebernehmen, istEigen } from './eigeneFelder.js'
 import { aktiv, istBurgen, dbSchluessel, BURGEN } from './datenbanken.js'
 
 export async function initStore() {
@@ -226,13 +227,20 @@ export async function exportBackup() {
     const { blob, ...rest } = b
     if (blob) bilderOut.push({ ...rest, data: await blobToDataUrl(blob) })
   }
-  return { format: 'burgen-sicherung', version: 1, datenbank: aktiv.id, datenbankName: aktiv.name, exportiert: new Date().toISOString(), burgen, katalog, bilder: bilderOut }
+  return { format: 'burgen-sicherung', version: 1, datenbank: aktiv.id, datenbankName: aktiv.name, exportiert: new Date().toISOString(), felder: felderJson(), burgen, katalog, bilder: bilderOut }
 }
 
 // Name der Datenbank, aus der eine Sicherungsdatei stammt, wenn es nicht die geöffnete ist (ältere Dateien stammen aus "Burgen")
 export function fremdeSicherung(data) {
   const id = data?.datenbank || BURGEN
   return id === aktiv.id ? '' : data?.datenbankName || (istBurgen ? id : 'Burgen')
+}
+
+// Auswahlwerte eigener Felder, die es zum Zeitpunkt der Sicherung noch nicht gab, beim Wiederherstellen nicht verlieren
+export async function katalogMitEigenen(katalog) {
+  const da = new Set(katalog.map((k) => k.katalog))
+  const fehlen = (await db.katalog.toArray()).filter((k) => istEigen(k.katalog) && !da.has(k.katalog))
+  return [...katalog, ...fehlen].map(({ id, ...e }) => e)
 }
 
 export async function importBackup(data) {
@@ -242,11 +250,13 @@ export async function importBackup(data) {
     const { data: url, ...rest } = b
     bilder.push({ ...rest, blob: await (await fetch(url)).blob() })
   }
+  const katalog = await katalogMitEigenen(data.katalog)
   await db.transaction('rw', db.burgen, db.bilder, db.katalog, db.geloescht, db.papierkorb, async () => {
     await db.papierkorb.bulkDelete(data.burgen.map((b) => b.id))
     await Promise.all([db.burgen.clear(), db.bilder.clear(), db.katalog.clear(), db.geloescht.clear()])
-    await db.katalog.bulkAdd(data.katalog.map(({ id, ...e }) => e))
+    await db.katalog.bulkAdd(katalog)
     await db.burgen.bulkAdd(data.burgen)
     await db.bilder.bulkAdd(bilder)
   })
+  felderUebernehmen(data.felder)
 }

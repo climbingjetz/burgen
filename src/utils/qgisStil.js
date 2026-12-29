@@ -14,6 +14,9 @@ const opt = (name, type, value) => `<Option name="${x(name)}" type="${type}" val
 // Wurzelordner für relative Bildpfade = Ordner, in dem das GeoPackage liegt
 export const ROOT_AUSDRUCK = "file_path(layer_property(@layer, 'path'))"
 
+// Eigene Felder bekommen in QGIS einen lesbaren Spaltennamen
+export const mitSpalte = (f) => (f.spalte ? { ...f, key: f.spalte, quelle: f.key } : f)
+
 // Abschnitte des Formulars (Reiter) mit den Spalten des GeoPackage
 export function formularAbschnitte() {
   return SECTIONS.map((s) => {
@@ -26,7 +29,7 @@ export function formularAbschnitte() {
       }
       return { title: s.title, fields: f }
     }
-    return { title: s.title, fields: s.fields }
+    return { title: s.title, fields: s.fields.map(mitSpalte) }
   }).concat([{ title: 'Verwaltung', fields: [
     { key: 'id', label: 'ID', type: 'text' },
     { key: 'erstellt', label: 'Erstellt', type: 'text' },

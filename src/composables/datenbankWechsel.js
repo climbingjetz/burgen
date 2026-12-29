@@ -12,6 +12,14 @@ async function schreibenAbwarten() {
   for (let i = 0; i < 300 && schreibt(); i++) await new Promise((r) => setTimeout(r, 100))
 }
 
+// Seite auf dem angegebenen Pfad neu laden (nach Änderungen an den eigenen Feldern)
+export async function neuLadenAuf(pfad) {
+  await schreibenAbwarten()
+  sessionStorage.setItem('datenbank.gewechselt', '1')
+  history.replaceState(null, '', `#${pfad}`)
+  location.reload()
+}
+
 export function useDatenbankWechsel() {
   const router = useRouter()
 
@@ -20,14 +28,13 @@ export function useDatenbankWechsel() {
     const pfad = router.currentRoute.value.path
     const nach = ziel || (pfad.startsWith('/burg/') ? '/' : pfad) // eine Burg gibt es in der anderen Datenbank nicht
     if (id === aktiv.id) return router.push(nach)
+    // (die Felder-Seite würde beim Verlassen selbst neu laden)
     // Seite verlassen, damit die Rückfrage bei ungespeicherten Eingaben kommt
-    if (pfad !== '/' && (await router.push('/'))) return
+    if (!['/', '/felder'].includes(pfad) && (await router.push('/'))) return
     wechselt.value = true
     await schreibenAbwarten()
     aktivSetzen(id)
-    sessionStorage.setItem('datenbank.gewechselt', '1')
-    history.replaceState(null, '', `#${nach}`)
-    location.reload()
+    await neuLadenAuf(nach)
   }
   return { wechseln }
 }

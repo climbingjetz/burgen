@@ -7,7 +7,8 @@ import { autoSync } from '../sync.js'
 import { toast } from '../composables/toast.js'
 
 // Arbeitskopie – wird erst mit "Speichern" übernommen
-const conf = ref(JSON.parse(JSON.stringify(kompakt)))
+// (ohne Felder, die es hier nicht (mehr) gibt, z. B. entfernte eigene Felder)
+const conf = ref({ ...JSON.parse(JSON.stringify(kompakt)), felder: kompakt.felder.filter((e) => feldDef(e.key)).map((e) => ({ ...e })) })
 const geaendert = ref(false)
 const merke = () => (geaendert.value = true)
 

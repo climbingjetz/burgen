@@ -39,6 +39,7 @@ Dann im Browser http://localhost:5173 öffnen.
 - [x] Reiter Pflege: automatische Sicherung (DB 2×/Tag, 10 Generationen; Bilder 1×/Tag, 4 Generationen), Datenqualität, Statistik – `src/sicherung.js`
 - [x] PDF-Datenblatt (einzeln aus dem Formular, mehrere aus der Liste) – `src/utils/pdf.js`
 - [x] Mehrere Datenbanken mit gleicher Maske und getrennten Daten, Umschalter in der Kopfzeile, neue anlegen unter Verwaltung – `src/datenbanken.js`, `src/views/VerwaltungView.vue`
+- [x] Eigene Felder je Datenbank (außer Burgen) – `src/eigeneFelder.js`, `src/views/FelderView.vue`
 - [x] Versionsnummer in der Kopfzeile – kommt aus `package.json`, dort bei jeder Veröffentlichung erhöhen
 - [x] Papierkorb: gelöschte Burgen 14 Tage auf allen Geräten wiederherstellbar, danach automatisch endgültig gelöscht – `src/views/PapierkorbView.vue`
 - [x] Status-Übersicht (Wolke oben): Vergleich dieses Geräts mit der Cloud, Stand aller Geräte – `src/views/StatusView.vue`, `src/geraete.js`

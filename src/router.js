@@ -15,6 +15,7 @@ export const router = createRouter({
     { path: '/pflege', component: () => import('./views/PflegeView.vue') },
     { path: '/status', component: () => import('./views/StatusView.vue') },
     { path: '/papierkorb', component: () => import('./views/PapierkorbView.vue') },
+    { path: '/felder', component: () => import('./views/FelderView.vue') },
     { path: '/verwaltung', component: () => import('./views/VerwaltungView.vue') },
     { path: '/daten', component: () => import('./views/DatenView.vue') },
   ],

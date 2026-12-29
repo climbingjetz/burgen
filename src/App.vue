@@ -5,6 +5,7 @@ import { syncState, autoSync, starteAutomatik } from './sync.js'
 import { papierkorbAufraeumen } from './store.js'
 import { neueVersion, neuLaden } from './version.js'
 import { appTitel } from './datenbanken.js'
+import { felderNeu } from './eigeneFelder.js'
 import DatenbankWahl from './components/DatenbankWahl.vue'
 import SyncLeiste from './components/SyncLeiste.vue'
 import StatusKnopf from './components/StatusKnopf.vue'
@@ -43,6 +44,10 @@ onMounted(async () => {
   </header>
   <div v-if="neueVersion" class="version-leiste">
     <span>✨ Neue Version der App ist da. Offene Eingaben bitte vorher speichern.</span>
+    <button class="btn small" @click="neuLaden">Neu laden</button>
+  </div>
+  <div v-else-if="felderNeu" class="version-leiste">
+    <span>Die eigenen Felder haben sich geändert. Offene Eingaben bitte vorher speichern.</span>
     <button class="btn small" @click="neuLaden">Neu laden</button>
   </div>
   <SyncLeiste />

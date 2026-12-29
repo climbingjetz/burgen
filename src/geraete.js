@@ -27,6 +27,7 @@ export function standKennung(burgen, dateien, meta) {
     ...dateien.map((d) => `${d.id}@${d.geaendert}`).sort(),
     meta.katalogGeaendert || '',
     meta.kompaktGeaendert || '',
+    ...(meta.felderConfig ? [meta.felderConfig] : []),
   ].join('|')
   let h = 5381
   for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0

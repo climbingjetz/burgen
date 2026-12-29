@@ -1,6 +1,9 @@
 // Zentrale Definition des Datenmodells. Formular, Export und Katalog-Verwendung
 // werden aus diesen Listen erzeugt – neue Felder nur hier ergänzen.
 import { WORT } from './datenbanken.js'
+import { feldDefinitionen } from './eigeneFelder.js'
+
+export const EIGENE = feldDefinitionen() // eigene Felder der geöffneten Datenbank, bei Burgen leer
 
 export const STATUS = [
   { key: 'feld', label: 'Feld-Entwurf' },
@@ -22,6 +25,7 @@ export const KATALOGE = [
   { key: 'NUTZUNG', label: 'Heutige Nutzung' },
   { key: 'ZUGANG', label: 'Zugänglichkeit' },
   { key: 'KOORDQUELLE', label: 'Koordinatenquelle' },
+  ...EIGENE.filter((f) => f.katalog).map((f) => ({ key: f.katalog, label: f.label })),
 ]
 
 export const GEO_FIELDS = [
@@ -42,6 +46,7 @@ export const SECTIONS = [
       { key: 'status', label: 'Status', type: 'status' },
     ],
   },
+  ...(EIGENE.length ? [{ title: 'Eigene Felder', fields: EIGENE }] : []),
   {
     title: 'Typologie & Zustand',
     fields: [
