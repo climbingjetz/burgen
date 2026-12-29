@@ -64,6 +64,25 @@ export const SEED = {
   KOORDQUELLE: [['gps', 'GPS vor Ort'], ['foto', 'Foto (EXIF)'], ['karte', 'Karte manuell'], ['literatur', 'Literatur / Internet']],
 }
 
+// Besondere Bauwerke: gleiche Kataloge, aber passende Startwerte
+const SEED_BAUWERKE = {
+  ...SEED,
+  ART: [
+    'Kapelle', 'Kirche', 'Dom / Kathedrale', 'Wallfahrtsort', 'Kloster', 'Rathaus', 'Schloss / Palais', 'Historisches Wohnhaus',
+    'Turm', 'Stadttor / Stadtmauer', 'Brücke', 'Brunnen', 'Denkmal', 'Industriebauwerk', 'Technisches Bauwerk', 'Modernes Bauwerk', 'Sonstiges',
+  ],
+  ZUSTAND: ['Vollständig erhalten', 'Teilweise erhalten', 'Umgebaut', 'Ruine', 'Rekonstruiert', 'Verschwunden'],
+  BAUTEIL: ['Turm', 'Kuppel', 'Portal', 'Fassade', 'Gewölbe', 'Altar', 'Krypta', 'Kreuzgang', 'Orgel', 'Fresken / Malerei', 'Innenhof', 'Garten / Park'],
+  MATERIAL: ['Naturstein', 'Backstein', 'Fachwerk', 'Holz', 'Beton', 'Stahl / Glas'],
+  STAND: ['Adel / Landesherr', 'Bischof / Kloster', 'Pfarrgemeinde', 'Stadt / Gemeinde', 'Staat', 'Bürger / Privat', 'Unternehmen'],
+  JAHRHUNDERT: [['jh00', 'vor dem 8. Jh.'], ['jh08', '8. Jh.'], ...SEED.JAHRHUNDERT, ['jh20', '20. Jh.'], ['jh21', '21. Jh.']],
+  NUTZUNG: ['Gottesdienst / Wallfahrt', 'Museum', 'Gastronomie', 'Hotel', 'Wohnen', 'Verwaltung', 'Veranstaltungen', 'Ungenutzt'],
+}
+// Selbst angelegte Datenbank ohne Vorgaben: nur, was für jede Art von Eintrag passt
+const SEED_LEER = { ...SEED_BAUWERKE, ART: [], BAUTEIL: [], MATERIAL: [], STAND: [], NUTZUNG: [] }
+
+const VORLAGE = { burgen: SEED, bauwerke: SEED_BAUWERKE, leer: SEED_LEER }
+
 export function slug(text) {
   return String(text)
     .toLowerCase()
@@ -73,7 +92,7 @@ export function slug(text) {
     .replace(/^-+|-+$/g, '') || 'wert'
 }
 
-export function seedEntries() {
+export function seedEntries(vorlage = 'burgen') {
   const out = []
   const push = (katalog, list, parent = '') => {
     list.forEach((item, i) => {
@@ -81,7 +100,7 @@ export function seedEntries() {
       out.push({ katalog, schluessel, wert, sort: (i + 1) * 10, aktiv: true, parent })
     })
   }
-  for (const [katalog, list] of Object.entries(SEED)) {
+  for (const [katalog, list] of Object.entries(VORLAGE[vorlage] || SEED_BAUWERKE)) {
     if (Array.isArray(list)) push(katalog, list)
     else for (const [parent, sub] of Object.entries(list)) push(katalog, sub, parent)
   }

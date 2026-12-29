@@ -2,7 +2,9 @@
 // Am Handy wird die App oft nur aus dem Hintergrund geholt und nie neu geladen – dann liefe sonst tagelang die alte.
 import { ref } from 'vue'
 
-/* global __APP_STAND__ */
+/* global __APP_STAND__, __APP_VERSION__ */
+// Nummer aus package.json – bei jeder Veröffentlichung dort erhöhen
+export const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__.replace(/\.0$/, '') : ''
 export const appStand = typeof __APP_STAND__ === 'string' ? __APP_STAND__ : ''
 export const neueVersion = ref(false)
 export const neuLaden = () => location.reload()

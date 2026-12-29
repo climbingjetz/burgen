@@ -1,6 +1,7 @@
 // Export als Textdokument im OpenDocument-Format (.odt).
 // Öffnet in LibreOffice/OpenOffice Writer (Open Source), Microsoft Word, Google Docs u. a. – und ist dort bearbeitbar.
 import { zipSync, strToU8 } from 'fflate'
+import { aktiv, appTitel } from '../datenbanken.js'
 import { SECTIONS, STATUS, GEO_FIELDS, hasCoords } from '../fields.js'
 import { getBilder, getDateien } from '../store.js'
 import { coverDataUrl, karteDataUrl, dms, wert } from './pdf.js'
@@ -87,7 +88,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8"?>
 </office:automatic-styles>
 <office:master-styles>
  <style:master-page style:name="Standard" style:page-layout-name="A4">
-  <style:footer><text:p text:style-name="Fusszeile">Burgen-Erfassung · Seite <text:page-number text:select-page="current"/></text:p></style:footer>
+  <style:footer><text:p text:style-name="Fusszeile">${x(appTitel())} · Seite <text:page-number text:select-page="current"/></text:p></style:footer>
  </style:master-page>
 </office:master-styles>
 </office:document-styles>`
@@ -221,7 +222,7 @@ ${teile.join('\n')}
 
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" office:version="1.3">
-<office:meta><meta:generator>Burgen-Erfassung</meta:generator><dc:title>${x(list.length === 1 ? list[0].name : 'Burgen')}</dc:title><meta:creation-date>${new Date().toISOString().slice(0, 19)}</meta:creation-date></office:meta>
+<office:meta><meta:generator>${x(appTitel())}</meta:generator><dc:title>${x(list.length === 1 ? list[0].name : aktiv.name)}</dc:title><meta:creation-date>${new Date().toISOString().slice(0, 19)}</meta:creation-date></office:meta>
 </office:document-meta>`
 
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>

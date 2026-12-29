@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+
 export default defineConfig({
   base: './',
-  define: { __APP_STAND__: JSON.stringify(new Date().toISOString()) },
+  define: { __APP_VERSION__: JSON.stringify(version), __APP_STAND__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     vue(),
 

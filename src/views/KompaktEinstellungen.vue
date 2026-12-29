@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
+import { WORT } from '../datenbanken.js'
 import { kompakt, kompaktSpeichern, kompaktStandard, WAEHLBAR, feldDef } from '../kompakt.js'
 import { autoSync } from '../sync.js'
 import { toast } from '../composables/toast.js'
@@ -65,7 +66,7 @@ const typText = { sonder: '', text: 'Text', textarea: 'Langtext', number: 'Zahl'
       <h2>Felder im Kompaktmodus</h2>
       <p class="hint">
         Reihenfolge mit ▲▼ ändern. <strong>Kacheln</strong>: Auswahl als große Schaltflächen statt Liste.
-        <strong>Merken</strong>: Der zuletzt eingegebene Wert wird bei der nächsten Burg vorbelegt (z. B. Land, Region).
+        <strong>Merken</strong>: Der zuletzt eingegebene Wert wird bei {{ WORT.naechsten }} vorbelegt (z. B. Land, Region).
       </p>
       <ul class="kompakt-liste">
         <li v-for="(e, i) in gewaehlt" :key="e.key">
@@ -104,7 +105,7 @@ const typText = { sonder: '', text: 'Text', textarea: 'Langtext', number: 'Zahl'
         <input v-model="conf.startAufHandy" type="checkbox" @change="merke" />
         Auf dem Handy direkt im Kompaktmodus starten
       </label>
-      <p class="hint">Neue Burgen aus dem Kompaktmodus erhalten den Status „Feld-Entwurf“ und lassen sich später am PC vervollständigen.</p>
+      <p class="hint">Neue {{ WORT.viele }} aus dem Kompaktmodus erhalten den Status „Feld-Entwurf“ und lassen sich später am PC vervollständigen.</p>
       <div class="row">
         <button class="btn small" @click="standard">Auf Standard zurücksetzen</button>
       </div>

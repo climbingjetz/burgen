@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
+import { WORT } from '../datenbanken.js'
 import { SECTIONS, emptyBurg, hasCoords } from '../fields.js'
 import { getBurg, getBilder, saveBurg, deleteBurg, newId } from '../store.js'
 import { useKatalog } from '../composables/useKatalog.js'
@@ -157,7 +158,7 @@ async function speichern() {
 }
 
 async function loeschen() {
-  if (!confirm(`„${burg.value.name || burg.value.id}“ in den Papierkorb legen? Dort lässt sie sich 14 Tage lang wiederherstellen.`)) return
+  if (!confirm(`„${burg.value.name || burg.value.id}“ in den Papierkorb legen? Dort lässt ${WORT.sie} sich 14 Tage lang wiederherstellen.`)) return
   await deleteBurg(burg.value.id)
   dirty.value = false
   toast('In den Papierkorb gelegt')
@@ -192,7 +193,7 @@ function fotoGps(b) {
 
 function exp(fmt) {
   const ohne = exportiere(fmt, [burg.value], label)
-  if (ohne) toast('Diese Burg hat noch keine Koordinaten.')
+  if (ohne) toast(`${WORT.diese} hat noch keine Koordinaten.`)
 }
 
 const { qgisText, qgisExport } = useQgisExport()
@@ -235,7 +236,7 @@ const zeit = (iso) => (iso ? new Date(iso).toLocaleString('de-DE') : '–')
   <div v-if="burg" class="page edit">
     <div class="page-head sticky">
       <router-link to="/" class="btn small">← Liste</router-link>
-      <h1 class="ellipsis">{{ istNeu ? 'Neue Burg' : burg.name || burg.id }}</h1>
+      <h1 class="ellipsis">{{ istNeu ? WORT.neu : burg.name || burg.id }}</h1>
       <button v-if="dirty || istNeu" class="btn primary" :disabled="bildBusy || speichert" @click="speichern">
         {{ bildBusy ? '⏳ Foto …' : speichert ? '⏳ Speichert …' : '💾 Speichern' }}
       </button>
@@ -291,7 +292,7 @@ const zeit = (iso) => (iso ? new Date(iso).toLocaleString('de-DE') : '–')
       </Abschnitt>
       <Abschnitt titel="Dateien" info="Notizen, Sprachaufnahmen, Videos, Dokumente">
         <DateienEditor v-if="!istNeu" :burg-id="burg.id" />
-        <p v-else class="hint">Bitte die Burg zuerst speichern, dann können Dateien abgelegt werden.</p>
+        <p v-else class="hint">Bitte {{ WORT.akk }} zuerst speichern, dann können Dateien abgelegt werden.</p>
       </Abschnitt>
       </template>
 

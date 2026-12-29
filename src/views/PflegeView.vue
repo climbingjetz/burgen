@@ -2,7 +2,8 @@
 // Datenpflege: Überblick, automatische Sicherung mit Generationen, Datenqualität, Speicher.
 import { ref, computed, onMounted } from 'vue'
 import { db } from '../db.js'
-import { listBurgen, exportBackup, importBackup, saveBurg, getBilder } from '../store.js'
+import { WORT, anzahlWort, aktiv, dateiName, sicherungsOrdner, istBurgen, dbSchluessel } from '../datenbanken.js'
+import { listBurgen, exportBackup, importBackup, fremdeSicherung, saveBurg, getBilder } from '../store.js'
 import { STATUS, hasCoords } from '../fields.js'
 import { useKatalog } from '../composables/useKatalog.js'
 import { toast } from '../composables/toast.js'
@@ -110,10 +111,10 @@ async function zurueck(g) {
   }
   const text =
     `Stand vom ${genName(g.name)} wiederherstellen?\n\n` +
-    `Die Sicherung enthält ${info.burgen.length} Burgen und ${info.bilder.length} Bilder.\n` +
-    `Alle Burgen auf diesem Gerät werden durch diesen Stand ersetzt.\n\n` +
+    `Die Sicherung enthält ${anzahlWort(info.burgen.length)} und ${info.bilder.length} Bilder.\n` +
+    `Alle ${WORT.viele} auf diesem Gerät werden durch diesen Stand ersetzt.\n\n` +
     `Danach wird der wiederhergestellte Stand mit Google Drive abgeglichen und gilt dort als neuester Stand. ` +
-    `Burgen, die nach der Sicherung angelegt wurden und schon in Drive liegen, kommen dabei wieder dazu.\n\n` +
+    `${WORT.viele}, die nach der Sicherung angelegt wurden und schon in Drive liegen, kommen dabei wieder dazu.\n\n` +
     `Tipp: Vorher „Jetzt sichern“ – dann lässt sich auch dieser Schritt rückgängig machen.`
   if (!confirm(text)) return
   restoreBusy.value = g.name
@@ -122,7 +123,7 @@ async function zurueck(g) {
     await reload()
     await ladeUeberblick()
     await zaehleOffen()
-    toast(`Wiederhergestellt: ${r.burgen} Burgen, ${r.bilder} Bilder${r.fehlen ? ` (${r.fehlen} Bilder fehlen)` : ''}`, 5000)
+    toast(`Wiederhergestellt: ${anzahlWort(r.burgen)}, ${r.bilder} Bilder${r.fehlen ? ` (${r.fehlen} Bilder fehlen)` : ''}`, 5000)
     autoSync()
   } catch (e) {
     alert('Wiederherstellen fehlgeschlagen: ' + e.message)
@@ -133,13 +134,13 @@ async function zurueck(g) {
 
 // ---------- Sicherungsdatei (manuell) ----------
 const busy = ref(false)
-const letzteDatei = ref(localStorage.getItem('letzteSicherung'))
+const letzteDatei = ref(localStorage.getItem(dbSchluessel('letzteSicherung')))
 async function dateiSichern() {
   busy.value = true
   try {
-    download(`burgen-sicherung_${today()}.json`, JSON.stringify(await exportBackup()), 'application/json')
+    download(`${istBurgen ? 'burgen' : dateiName()}-sicherung_${today()}.json`, JSON.stringify(await exportBackup()), 'application/json')
     letzteDatei.value = new Date().toISOString()
-    localStorage.setItem('letzteSicherung', letzteDatei.value)
+    localStorage.setItem(dbSchluessel('letzteSicherung'), letzteDatei.value)
     toast('Sicherungsdatei erstellt ✓')
   } finally {
     busy.value = false
@@ -149,10 +150,18 @@ async function dateiEinspielen(e) {
   const file = e.target.files[0]
   e.target.value = ''
   if (!file) return
-  if (!confirm('Achtung: Alle aktuellen Daten in dieser App werden durch die Sicherungsdatei ersetzt. Fortfahren?')) return
+  let daten
+  try {
+    daten = JSON.parse(await file.text())
+  } catch {
+    return alert('Diese Datei lässt sich nicht lesen.')
+  }
+  const fremd = fremdeSicherung(daten)
+  const warnung = fremd ? `Diese Sicherung stammt aus der Datenbank „${fremd}“, geöffnet ist aber „${aktiv.name}“.\n\n` : ''
+  if (!confirm(`${warnung}Achtung: Alle aktuellen Daten in „${aktiv.name}“ werden durch die Sicherungsdatei ersetzt. Fortfahren?`)) return
   busy.value = true
   try {
-    await importBackup(JSON.parse(await file.text()))
+    await importBackup(daten)
     await reload()
     await ladeUeberblick()
     toast('Sicherung eingespielt ✓')
@@ -190,7 +199,7 @@ const pruefungen = computed(() => {
     { key: 'koord', titel: 'Ohne Koordinaten', ico: '📍', liste: B.filter((b) => !hasCoords(b)) },
     { key: 'bild', titel: 'Ohne Bild', ico: '📷', liste: B.filter((b) => !bilderJe.value[b.id]) },
     { key: 'feld', titel: 'Feld-Entwürfe (noch nachzuarbeiten)', ico: '✏️', liste: B.filter((b) => b.status === 'feld'), sammel: true },
-    { key: 'art', titel: 'Ohne Burgtyp', ico: '🏰', liste: B.filter((b) => !b.art) },
+    { key: 'art', titel: `Ohne ${WORT.art}`, ico: aktiv.symbol, liste: B.filter((b) => !b.art) },
     { key: 'land', titel: 'Ohne Land / Region', ico: '🗺️', liste: B.filter((b) => !b.land || !b.region) },
     { key: 'landkreis', titel: 'Ohne Landkreis (Koordinaten vorhanden)', ico: '🧭', liste: B.filter((b) => hasCoords(b) && !b.landkreis), lage: true },
     { key: 'ungenau', titel: 'Ungenaue GPS-Position (> 50 m)', ico: '🎯', liste: B.filter((b) => Number(b.genauigkeit) > 50) },
@@ -239,9 +248,9 @@ async function lageErgaenzen() {
         n++
       }
     }
-    toast(`${n} Burg(en) ergänzt ✓${leer ? ` – für ${leer} wurde kein Landkreis gefunden` : ''}`, 5000)
+    toast(`${anzahlWort(n)} ergänzt ✓${leer ? ` – für ${leer} wurde kein Landkreis gefunden` : ''}`, 5000)
   } catch (e) {
-    alert(`Abgebrochen (${n} Burg(en) ergänzt): ${e.message}`)
+    alert(`Abgebrochen (${anzahlWort(n)} ergänzt): ${e.message}`)
   } finally {
     lageText.value = ''
     await ladeUeberblick()
@@ -259,11 +268,11 @@ onMounted(async () => {
 
 <template>
   <div class="page pflege">
-    <div class="page-head"><h1>🧰 Datenpflege</h1></div>
+    <div class="page-head"><h1>🧰 Datenpflege <small>{{ aktiv.name }}</small></h1><router-link to="/verwaltung" class="btn">⚙ Datenbanken verwalten</router-link></div>
 
     <!-- Überblick -->
     <section class="kacheln-stat">
-      <div class="stat"><strong>{{ burgen.length }}</strong><span>Burgen</span></div>
+      <div class="stat"><strong>{{ burgen.length }}</strong><span>{{ WORT.viele }}</span></div>
       <div class="stat"><strong>{{ zahlen.bilder }}</strong><span>Bilder</span><small>{{ zahlen.bilderCloud }} in der Cloud</small></div>
       <div class="stat"><strong>{{ zahlen.dateien }}</strong><span>Dateien</span><small>{{ zahlen.dateienLokal }} nur auf dem Gerät</small></div>
       <div class="stat" v-if="speicher"><strong>{{ mb(speicher.genutzt) }}</strong><span>belegt</span><small>von {{ mb(speicher.frei) }}</small></div>
@@ -279,7 +288,7 @@ onMounted(async () => {
       <h2>💾 Automatische Sicherung</h2>
       <div class="sicherung-ziel">
         <template v-if="sicherungState.ziel === 'ordner'">
-          <span>📁 Ordner: <strong>{{ sicherungState.ordnerName }}</strong> / Burgen-Sicherung</span>
+          <span>📁 Ordner: <strong>{{ sicherungState.ordnerName }}</strong> / {{ sicherungsOrdner() }}</span>
           <button class="btn small" @click="ordner">Anderen Ordner …</button>
           <button class="btn small" @click="intern">Intern sichern</button>
         </template>
@@ -385,7 +394,7 @@ onMounted(async () => {
     <!-- Sicherungsdatei -->
     <section class="card">
       <h2>📄 Sicherungsdatei</h2>
-      <p>Eine komplette Sicherung (Burgen, Bilder, Kataloge) als einzelne Datei – zum Aufheben, Mitnehmen oder Umziehen auf ein anderes Gerät.</p>
+      <p>Eine komplette Sicherung ({{ WORT.viele }}, Bilder, Kataloge) als einzelne Datei – zum Aufheben, Mitnehmen oder Umziehen auf ein anderes Gerät.</p>
       <div class="row">
         <button class="btn" :disabled="busy" @click="dateiSichern">⬇ Sicherungsdatei herunterladen</button>
         <label class="btn" :class="{ disabled: busy }">

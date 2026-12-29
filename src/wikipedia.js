@@ -1,10 +1,16 @@
 // Sucht passende Artikel in der deutschen Wikipedia – über die Koordinaten und über den Namen.
 // Es sind nur Vorschläge; eingetragen wird erst nach Bestätigung (WikiVorschlag.vue).
 import { hasCoords } from './fields.js'
+import { istBurgen } from './datenbanken.js'
 
 const API = 'https://de.wikipedia.org/w/api.php'
 const BURGWORT = /(^|[\s(-])(burg|schloss|burgruine|ruine|burgstall|festung|feste|veste|motte|turmhügel|kastell|wasserburg|wasserschloss|turmburg|höhlenburg)([\s),.-]|$)/i
 const BURGTEXT = /(burg|burgruine|burgstall|schloss|festung|motte|turmhügel)(anlage)?([\s),.-]|$)/i
+
+// Andere Datenbanken: Bauwerke aller Art, auch als Wortende (Gnadenkapelle, Rathaus)
+const BAUWORT = /(kirche|kapelle|dom|münster|basilika|kathedrale|kloster|abtei|stift|turm|tor|rathaus|haus|palais|palast|schloss|burg|brücke|denkmal|brunnen|museum|halle|theater|bauwerk|gebäude)([\s),.-]|$)/i
+const TITELWORT = istBurgen ? BURGWORT : BAUWORT
+const TEXTWORT = istBurgen ? BURGTEXT : BAUWORT
 
 const kern = (s) =>
   String(s || '')
@@ -48,8 +54,8 @@ export function bewerten(burg, seiten) {
       const gleich = !!name && titel === name
       const aehnlich = !gleich && name.length > 3 && titel.length > 3 && (titel.includes(name) || name.includes(titel))
       let punkte = gleich ? 3 : aehnlich ? 2 : 0
-      if (BURGWORT.test(s.title)) punkte += 2
-      else if (BURGTEXT.test(s.extract || '')) punkte += 1
+      if (TITELWORT.test(s.title)) punkte += 2
+      else if (TEXTWORT.test(s.extract || '')) punkte += 1
       if (abstand != null) punkte += abstand < 300 ? 2 : abstand < 1000 ? 1 : 0
       if (abstand > 5000) punkte = 0 // gleicher Name, aber woanders
       return { titel: s.title, url: s.fullurl, text: s.extract || '', bild: s.thumbnail?.source || '', abstand, punkte }

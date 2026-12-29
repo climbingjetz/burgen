@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { L, addBaseLayers } from '../leaflet.js'
+import { anzahlWort } from '../datenbanken.js'
 import { listBurgen } from '../store.js'
 import { hasCoords } from '../fields.js'
 import { useKatalog } from '../composables/useKatalog.js'
@@ -47,7 +48,7 @@ onBeforeUnmount(() => map?.remove())
   <div class="karte-page">
     <div ref="el" class="map full"></div>
     <div class="karte-overlay">
-      <span>{{ anzahl }} Burgen mit Koordinaten</span>
+      <span>{{ anzahlWort(anzahl) }} mit Koordinaten</span>
       <button class="btn small" @click="meinePosition">◎ Meine Position</button>
     </div>
   </div>

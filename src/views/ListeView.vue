@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { WORT, anzahlWort, aktiv } from '../datenbanken.js'
 import { listBurgen, getHauptbilder, listPapierkorb } from '../store.js'
 import { STATUS, hasCoords } from '../fields.js'
 import { useKatalog } from '../composables/useKatalog.js'
@@ -66,13 +67,13 @@ function alleUmschalten() {
 function exp(fmt) {
   if (!exportListe.value.length) return toast('Keine Datensätze zum Exportieren.')
   const ohne = exportiere(fmt, exportListe.value, label)
-  if (ohne) toast(`${ohne} Burg(en) ohne Koordinaten wurden ausgelassen.`, 4000)
+  if (ohne) toast(`Ohne Koordinaten ausgelassen: ${anzahlWort(ohne)}`, 4000)
 }
 
 const odtBusy = ref(false)
 async function odt() {
   if (!exportListe.value.length) return toast('Keine Datensätze zum Exportieren.')
-  if (exportListe.value.length > 25 && !confirm(`${exportListe.value.length} Burgen in ein Dokument exportieren? Das kann etwas dauern.`)) return
+  if (exportListe.value.length > 25 && !confirm(`${anzahlWort(exportListe.value.length)} in ein Dokument exportieren? Das kann etwas dauern.`)) return
   odtBusy.value = true
   try {
     const { exportOdt } = await import('../utils/odt.js')
@@ -88,7 +89,7 @@ const pdfBusy = ref(false)
 async function pdf() {
   const list = exportListe.value
   if (!list.length) return toast('Keine Datensätze zum Exportieren.')
-  if (list.length > 25 && !confirm(`PDF mit ${list.length} Burgen erstellen? Das kann etwas dauern.`)) return
+  if (list.length > 25 && !confirm(`PDF mit ${list.length} ${WORT.vielen} erstellen? Das kann etwas dauern.`)) return
   pdfBusy.value = true
   try {
     const { exportPdf } = await import('../utils/pdf.js')
@@ -107,17 +108,17 @@ const ort = (b) => [b.gemeinde, label('REGION', b.region), label('LAND', b.land)
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>Burgen <small v-if="geladen">({{ gefiltert.length }}<template v-if="gefiltert.length !== burgen.length"> von {{ burgen.length }}</template>)</small></h1>
+      <h1>{{ aktiv.name }} <small v-if="geladen">({{ gefiltert.length }}<template v-if="gefiltert.length !== burgen.length"> von {{ burgen.length }}</template>)</small></h1>
       <div class="row">
-        <router-link to="/papierkorb" class="btn" title="Gelöschte Burgen">🗑 Papierkorb<template v-if="papierkorb"> ({{ papierkorb }})</template></router-link>
+        <router-link to="/papierkorb" class="btn" :title="`Gelöschte ${WORT.viele}`">🗑 Papierkorb<template v-if="papierkorb"> ({{ papierkorb }})</template></router-link>
         <router-link to="/feld" class="btn">📍 Feld-Erfassung</router-link>
-        <router-link to="/burg/neu" class="btn primary">+ Neue Burg</router-link>
+        <router-link to="/burg/neu" class="btn primary">+ {{ WORT.neu }}</router-link>
       </div>
     </div>
 
     <div class="filter card">
       <input v-model="q" type="search" placeholder="Suchen: Name, Ort, Schlagwort …" />
-      <KatSelect v-model="fArt" katalog="ART" placeholder="Alle Burgtypen" />
+      <KatSelect v-model="fArt" katalog="ART" :placeholder="`Alle ${WORT.arten}`" />
       <KatSelect v-model="fLand" katalog="LAND" placeholder="Alle Länder" />
       <select v-model="fStatus">
         <option value="">Alle Status</option>
@@ -143,7 +144,7 @@ const ort = (b) => [b.gemeinde, label('REGION', b.region), label('LAND', b.land)
     </div>
 
     <p v-if="geladen && !burgen.length" class="leer card">
-      Noch keine Burgen erfasst. Leg mit <strong>+ Neue Burg</strong> los oder nutze im Gelände die
+      Noch keine {{ WORT.viele }} erfasst. Leg mit <strong>+ {{ WORT.neu }}</strong> los oder nutze im Gelände die
       <strong>Feld-Erfassung</strong>.
     </p>
 
@@ -153,7 +154,7 @@ const ort = (b) => [b.gemeinde, label('REGION', b.region), label('LAND', b.land)
         <router-link :to="`/burg/${b.id}`" class="burg-link">
           <div class="thumb">
             <img v-if="thumbs[b.id]" :src="thumbs[b.id]" alt="" loading="lazy" />
-            <span v-else>🏰</span>
+            <span v-else>{{ aktiv.symbol }}</span>
           </div>
           <div class="burg-info">
             <strong>{{ b.name || '(ohne Namen)' }}</strong>

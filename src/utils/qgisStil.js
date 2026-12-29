@@ -2,10 +2,11 @@
 // Der Stil wird im GeoPackage als Standardstil (Tabelle layer_styles) abgelegt –
 // QGIS übernimmt ihn automatisch, sobald die Ebene geladen wird: Beschriftung, Symbol,
 // deutsche Feldnamen, Formular mit Reitern, Auswahllisten und Bildanzeige.
+import { aktiv } from '../datenbanken.js'
 import { SECTIONS, GEO_FIELDS } from '../fields.js'
 
 export const QGIS_VERSION = '3.40.0'
-export const EBENE = 'burgen'
+export const EBENE = aktiv.id.replace(/-/g, '_') // Tabellenname im GeoPackage
 
 const x = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const opt = (name, type, value) => `<Option name="${x(name)}" type="${type}" value="${x(value)}"/>`
@@ -169,20 +170,20 @@ export function projekt({ gpkgName, spalten, kataloge, punkte }) {
   const extent = `<extent><xmin>${ext[0]}</xmin><ymin>${ext[1]}</ymin><xmax>${ext[2]}</xmax><ymax>${ext[3]}</ymax></extent>`
 
   return `<!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>
-<qgis projectname="Burgen" version="${QGIS_VERSION}">
-<title>Burgen</title>
+<qgis projectname="${x(aktiv.name)}" version="${QGIS_VERSION}">
+<title>${x(aktiv.name)}</title>
 <projectCrs>${C3857}</projectCrs>
 <layer-tree-group>
 <customproperties/>
-<layer-tree-layer id="burgen_ebene" name="Burgen" source="${x(quelle)}" providerKey="ogr" checked="Qt::Checked" expanded="1"><customproperties/></layer-tree-layer>
+<layer-tree-layer id="${EBENE}_ebene" name="${x(aktiv.name)}" source="${x(quelle)}" providerKey="ogr" checked="Qt::Checked" expanded="1"><customproperties/></layer-tree-layer>
 <layer-tree-layer id="osm_ebene" name="OpenStreetMap" source="${x(osm)}" providerKey="wms" checked="Qt::Checked" expanded="0"><customproperties/></layer-tree-layer>
 </layer-tree-group>
 <mapcanvas name="theMapCanvas" annotationsVisible="1"><units>meters</units>${extent}<rotation>0</rotation><destinationsrs>${C3857}</destinationsrs><rendermaptile>0</rendermaptile></mapcanvas>
 <projectlayers>
 <maplayer type="vector" geometry="Point" wkbType="Point" labelsEnabled="1" autoRefreshMode="Disabled" hasScaleBasedVisibilityFlag="0" readOnly="0">
-<id>burgen_ebene</id>
+<id>${EBENE}_ebene</id>
 <datasource>${x(quelle)}</datasource>
-<layername>Burgen</layername>
+<layername>${x(aktiv.name)}</layername>
 <srs>${C4326}</srs>
 <provider encoding="UTF-8">ogr</provider>
 ${stilInhalt(spalten, kataloge)}
@@ -198,7 +199,7 @@ ${stilInhalt(spalten, kataloge)}
 <blendMode>0</blendMode>
 </maplayer>
 </projectlayers>
-<layerorder><layer id="burgen_ebene"/><layer id="osm_ebene"/></layerorder>
+<layerorder><layer id="${EBENE}_ebene"/><layer id="osm_ebene"/></layerorder>
 <properties>
 <Paths><Absolute type="bool">false</Absolute></Paths>
 <Measurement><DistanceUnits type="QString">meters</DistanceUnits><AreaUnits type="QString">m2</AreaUnits></Measurement>

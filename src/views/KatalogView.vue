@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { WORT } from '../datenbanken.js'
 import { KATALOGE } from '../fields.js'
 import { useKatalog } from '../composables/useKatalog.js'
 import { addKatalogEntry, updateKatalogEntry, deleteKatalogEntry, katalogUsage } from '../store.js'
@@ -47,7 +48,7 @@ async function hinzufuegen() {
 
 async function loeschen(e) {
   if (usage.value[e.schluessel]) {
-    return alert(`„${e.wert}“ wird in ${usage.value[e.schluessel]} Burg(en) verwendet und kann nicht gelöscht werden.\nDeaktiviere den Wert stattdessen – dann erscheint er nicht mehr in der Auswahl.`)
+    return alert(`„${e.wert}“ wird in ${usage.value[e.schluessel]} ${usage.value[e.schluessel] === 1 ? WORT.eins : WORT.vielen} verwendet und kann nicht gelöscht werden.\nDeaktiviere den Wert stattdessen – dann erscheint er nicht mehr in der Auswahl.`)
   }
   if (!confirm(`„${e.wert}“ löschen?`)) return
   await deleteKatalogEntry(e.id)
@@ -88,7 +89,7 @@ const elternName = (k) => eltern.value.find((e) => e.schluessel === k)?.wert || 
       <section class="card kat-main">
         <h2>{{ meta.label }}</h2>
         <p class="hint">
-          Texte lassen sich direkt ändern – bestehende Burgen zeigen automatisch den neuen Text.
+          Texte lassen sich direkt ändern – bestehende {{ WORT.viele }} zeigen automatisch den neuen Text.
           Nicht mehr benötigte Werte <strong>deaktivieren</strong> statt löschen.
         </p>
 
@@ -117,7 +118,7 @@ const elternName = (k) => eltern.value.find((e) => e.schluessel === k)?.wert || 
               <th></th>
               <th>Text</th>
               <th v-if="meta.parent">Gehört zu</th>
-              <th title="Anzahl Burgen">Verw.</th>
+              <th :title="`Anzahl ${WORT.viele}`">Verw.</th>
               <th>Aktiv</th>
               <th></th>
             </tr>

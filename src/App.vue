@@ -1,12 +1,16 @@
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, watchEffect } from 'vue'
 import { toastText } from './composables/toast.js'
 import { syncState, autoSync, starteAutomatik } from './sync.js'
 import { papierkorbAufraeumen } from './store.js'
 import { neueVersion, neuLaden } from './version.js'
+import { appTitel } from './datenbanken.js'
+import DatenbankWahl from './components/DatenbankWahl.vue'
 import SyncLeiste from './components/SyncLeiste.vue'
 import StatusKnopf from './components/StatusKnopf.vue'
 import { sicherungState, starteSicherungsplan } from './sicherung.js'
+
+watchEffect(() => (document.title = appTitel()))
 
 // Beim Start: offene Änderungen zählen, – falls noch angemeldet – abgleichen
 // und bei besserem Netz / Rückkehr in die App automatisch weitermachen
@@ -20,7 +24,7 @@ onMounted(async () => {
 
 <template>
   <header class="topbar">
-    <router-link to="/" class="brand">🏰 Burgen</router-link>
+    <DatenbankWahl />
     <StatusKnopf />
     <nav class="mainnav">
       <router-link to="/"><span class="ico">📋</span><span>Liste</span></router-link>

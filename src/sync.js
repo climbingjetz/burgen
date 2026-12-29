@@ -20,6 +20,7 @@ import { getBilder, katalogStand, setKatalogStand, inPapierkorb, papierkorbAufra
 import { loadKatalog } from './composables/useKatalog.js'
 import { kompakt, kompaktStand, kompaktSpeichern } from './kompakt.js'
 import { NEUE_FELDER } from './google/tabelle.js'
+import { dbSchluessel, kurzstandMerken } from './datenbanken.js'
 import { geraetId, geraetName, standKennung, geraeteAusMeta } from './geraete.js'
 
 export const syncState = reactive({
@@ -40,7 +41,7 @@ export const syncState = reactive({
   pauseBis: 0,
   brauchtAnmeldung: false,
   verbunden: localStorage.getItem('google.verbunden') === '1',
-  letzter: localStorage.getItem('sync.letzter') || '',
+  letzter: localStorage.getItem(dbSchluessel('sync.letzter')) || '',
   fehler: '',
   log: [],
 })
@@ -146,6 +147,7 @@ export async function zaehleOffen() {
   syncState.offen = syncState.offenDaten + syncState.offenSonst + hoch + dHoch
   syncState.verbunden = localStorage.getItem('google.verbunden') === '1'
   if (!hoch && !runter && !dHoch) syncState.wartet = ''
+  kurzstandMerken({ anzahl: burgen.length, offen: syncState.offen })
   return syncState.offen
 }
 
@@ -440,9 +442,17 @@ export async function synchronisiere(remote, { auto = false, erzwingen = false }
       if (jetztG && jetztG.zeit === g.zeit && !!jetztG.endgueltig === !!g.endgueltig) await db.geloescht.delete(g.id)
     }
     syncState.letzter = jetzt
-    localStorage.setItem('sync.letzter', jetzt)
+    localStorage.setItem(dbSchluessel('sync.letzter'), jetzt)
     syncState.brauchtAnmeldung = false
     await zaehleOffen()
+
+    // Liste der Datenbanken (selbst angelegte, Umbenennungen) mit den anderen Geräten abgleichen
+    try {
+      for (const name of (await remote.datenbankenAbgleichen?.()) || []) log(`Neue Datenbank von einem anderen Gerät: ${name}`)
+    } catch (e) {
+      if (e.anmeldung) throw e
+      log('⚠ Liste der Datenbanken konnte nicht abgeglichen werden – wird nachgeholt')
+    }
 
     // ---------- Phase 2: Bilder ----------
     const hoch = (await db.bilder.toArray()).filter((b) => b.blob && !b.driveId && remoteBurgen.has(b.burgId))

@@ -1,5 +1,6 @@
 // PDF-Datenblatt (A4) für eine oder mehrere Burgen.
 // pdfmake wird erst beim ersten Export nachgeladen (ca. 1 MB inkl. Schrift).
+import { aktiv, appTitel } from '../datenbanken.js'
 import { SECTIONS, STATUS, hasCoords } from '../fields.js'
 import { getBilder } from '../store.js'
 import { dateiBasis } from './export.js'
@@ -269,11 +270,11 @@ export async function erzeugePdf(list, label, { mitKarte = true, bilder } = {}) 
   const doc = {
     pageSize: 'A4',
     pageMargins: [40, 40, 40, 50],
-    info: { title: list.length === 1 ? list[0].name : 'Burgen', creator: 'Burgen-Erfassung' },
+    info: { title: list.length === 1 ? list[0].name : aktiv.name, creator: appTitel() },
     content,
     footer: (page, pages) => ({
       columns: [
-        { text: `Burgen-Erfassung · erstellt ${erstellt}`, style: 'footer' },
+        { text: `${appTitel()} · erstellt ${erstellt}`, style: 'footer' },
         { text: `Seite ${page} / ${pages}`, style: 'footer', alignment: 'right' },
       ],
       margin: [40, 18, 40, 0],

@@ -15,6 +15,7 @@ export const router = createRouter({
     { path: '/pflege', component: () => import('./views/PflegeView.vue') },
     { path: '/status', component: () => import('./views/StatusView.vue') },
     { path: '/papierkorb', component: () => import('./views/PapierkorbView.vue') },
+    { path: '/verwaltung', component: () => import('./views/VerwaltungView.vue') },
     { path: '/daten', component: () => import('./views/DatenView.vue') },
   ],
   scrollBehavior: () => ({ top: 0 }),
@@ -25,5 +26,9 @@ let ersterAufruf = true
 router.beforeEach((to) => {
   const erster = ersterAufruf
   ersterAufruf = false
+  if (erster && sessionStorage.getItem('datenbank.gewechselt')) {
+    sessionStorage.removeItem('datenbank.gewechselt')
+    return // nach einem Datenbankwechsel auf der gewählten Seite bleiben
+  }
   if (erster && to.path === '/' && kompakt.startAufHandy && istHandy()) return '/feld'
 })

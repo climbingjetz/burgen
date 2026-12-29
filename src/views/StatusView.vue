@@ -2,10 +2,11 @@
 // Status-Übersicht: Liegt alles von diesem Gerät in der Cloud, und haben die anderen Geräte denselben Stand?
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { syncState, zaehleOffen, pruefeCloud, jetztHochladen } from '../sync.js'
+import { WORT, aktiv } from '../datenbanken.js'
 import { db } from '../db.js'
 import { geraetName, setGeraetName } from '../geraete.js'
 import { mb, vorZeit } from '../utils/format.js'
-import { appStand } from '../version.js'
+import { appStand, appVersion } from '../version.js'
 import { toast } from '../composables/toast.js'
 
 const anzahl = ref({ burgen: 0, bilder: 0, dateien: 0 })
@@ -84,7 +85,7 @@ const urteil = computed(() => {
 })
 
 const zeilen = computed(() => [
-  { t: 'Burgen', n: anzahl.value.burgen, offen: syncState.offenDaten, text: `${syncState.offenDaten} noch nicht in der Cloud` },
+  { t: WORT.viele, n: anzahl.value.burgen, offen: syncState.offenDaten, text: `${syncState.offenDaten} noch nicht in der Cloud` },
   { t: 'Bilder', n: anzahl.value.bilder, offen: syncState.bilderHoch, text: `${syncState.bilderHoch} warten auf Upload (${mb(syncState.bytesHoch)})` },
   { t: 'Dateien', n: anzahl.value.dateien, offen: syncState.dateienHoch, text: `${syncState.dateienHoch} warten auf Upload (${mb(syncState.bytesDateien)})` },
   { t: 'Kataloge, Einstellungen, Löschungen', n: '', offen: syncState.offenSonst, text: `${syncState.offenSonst} noch nicht in der Cloud` },
@@ -108,7 +109,7 @@ function nameSpeichern() {
 
 <template>
   <div class="page">
-    <div class="page-head"><h1>☁ Status</h1></div>
+    <div class="page-head"><h1>☁ Status <small>{{ aktiv.name }}</small></h1></div>
 
     <section class="card urteil" :class="urteil.cls">
       <span class="urteil-ico">{{ urteil.ico }}</span>
@@ -173,6 +174,6 @@ function nameSpeichern() {
         <button class="btn small" type="submit">Gerät umbenennen</button>
       </form>
     </section>
-    <p v-if="appStand" class="hint">App-Version vom {{ zeit(appStand) }}</p>
+    <p v-if="appStand" class="hint">App-Version {{ appVersion }} vom {{ zeit(appStand) }}</p>
   </div>
 </template>

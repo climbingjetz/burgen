@@ -2,6 +2,7 @@
 // Statusleiste unter der Kopfzeile: zeigt immer, was gerade im Hintergrund passiert.
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
+import { anzahlWort } from '../datenbanken.js'
 import { syncState, jetztHochladen, aktualitaet } from '../sync.js'
 import { mb, kurzZeit } from '../utils/format.js'
 
@@ -37,7 +38,7 @@ watch(
 const B = syncState.bild
 const wartetText = computed(() => {
   const teile = []
-  if (syncState.offenDaten) teile.push(`${syncState.offenDaten} Burg${syncState.offenDaten > 1 ? 'en' : ''}`)
+  if (syncState.offenDaten) teile.push(anzahlWort(syncState.offenDaten))
   if (syncState.bilderHoch) teile.push(`${syncState.bilderHoch} Bild${syncState.bilderHoch > 1 ? 'er' : ''} (${mb(syncState.bytesHoch)})`)
   if (syncState.dateienHoch) teile.push(`${syncState.dateienHoch} Datei${syncState.dateienHoch > 1 ? 'en' : ''} (${mb(syncState.bytesDateien)})`)
   if (syncState.offenSonst && !teile.length) teile.push(`${syncState.offenSonst} Änderung${syncState.offenSonst > 1 ? 'en' : ''}`)

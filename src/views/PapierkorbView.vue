@@ -1,6 +1,7 @@
 <script setup>
 // Gelöschte Burgen: wiederherstellen oder endgültig löschen. Nach 14 Tagen räumt die App selbst auf.
 import { ref, watch, onMounted } from 'vue'
+import { WORT } from '../datenbanken.js'
 import { listPapierkorb, ausPapierkorb, endgueltigLoeschen, PAPIERKORB_TAGE } from '../store.js'
 import { syncState, autoSync } from '../sync.js'
 import { useKatalog } from '../composables/useKatalog.js'
@@ -59,7 +60,7 @@ function leeren() {
       <h1>🗑 Papierkorb <small v-if="geladen">({{ liste.length }})</small></h1>
       <button v-if="liste.length" class="btn danger" :disabled="busy" @click="leeren">Papierkorb leeren</button>
     </div>
-    <p class="hint">Gelöschte Burgen bleiben {{ PAPIERKORB_TAGE }} Tage hier, auf allen Geräten. Danach löscht die App sie beim nächsten Öffnen endgültig.</p>
+    <p class="hint">Gelöschte {{ WORT.viele }} bleiben {{ PAPIERKORB_TAGE }} Tage hier, auf allen Geräten. Danach löscht die App sie beim nächsten Öffnen endgültig.</p>
     <p v-if="geladen && !liste.length" class="leer card">Der Papierkorb ist leer.</p>
     <section v-for="p in liste" :key="p.id" class="card papierkorb-eintrag">
       <div class="papierkorb-text">

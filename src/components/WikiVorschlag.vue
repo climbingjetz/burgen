@@ -2,6 +2,7 @@
 // Schlägt Wikipedia-Artikel vor. Am PC läuft die Suche von selbst, am Handy auf Knopfdruck.
 // Der Link kommt erst mit der Bestätigung ins Feld "Wikipedia".
 import { ref, watch, onBeforeUnmount } from 'vue'
+import { WORT, dbSchluessel } from '../datenbanken.js'
 import { sucheArtikel } from '../wikipedia.js'
 import { hasCoords } from '../fields.js'
 import { istHandy } from '../kompakt.js'
@@ -13,7 +14,7 @@ const emit = defineEmits(['anzahl'])
 const treffer = ref([])
 const meldung = ref('')
 const sucht = ref(false)
-const NEIN = `wiki.nein.${props.burg.id}` // "keiner passt" gemerkt → nicht erneut von selbst suchen
+const NEIN = dbSchluessel(`wiki.nein.${props.burg.id}`) // "keiner passt" gemerkt → nicht erneut von selbst suchen
 let nr = 0
 let timer
 
@@ -74,7 +75,7 @@ const entfernung = (m) => (m == null ? '' : m < 1000 ? `${m} m entfernt` : `${(m
 <template>
   <div v-if="!burg.wikipedia" class="wiki">
     <template v-if="treffer.length">
-      <p class="wiki-kopf"><strong>Ist das die richtige Burg?</strong> <span class="hint">Eingetragen wird der Link erst nach deiner Bestätigung.</span></p>
+      <p class="wiki-kopf"><strong>Ist das {{ WORT.richtige }}?</strong> <span class="hint">Eingetragen wird der Link erst nach deiner Bestätigung.</span></p>
       <div v-for="t in treffer" :key="t.url" class="wiki-treffer">
         <img v-if="t.bild" :src="t.bild" alt="" />
         <div class="wiki-text">

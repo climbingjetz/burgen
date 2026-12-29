@@ -1,8 +1,9 @@
-// Ablage in Google Drive:
+// Ablage in Google Drive (je Datenbank ein eigener Ordner; hier die Burgen):
 //   Burgen-Erfassung/
 //   ├── Burgen-DB        (Google Sheet: Burgen, Bilder, Katalog, Meta)
 //   └── Bilder/
 //       └── B-20261124-153012_Burg_Hohenzollern/  01.jpg … 04.jpg
+import { aktiv, istBurgen, dbSchluessel, driveKennung, BURGEN, nichtUebertragen, alsUebertragenMerken, ausDriveUebernehmen } from '../datenbanken.js'
 import { getToken, tokenVerwerfen, anmelden, hatGueltigesToken } from './auth.js'
 import { BILD_COLS, KAT_COLS, DATEI_COLS, zuZeilen, ausZeilen, burgZeilen, burgenAusZeilen } from './tabelle.js'
 
@@ -10,7 +11,15 @@ const DRIVE = 'https://www.googleapis.com/drive/v3/files'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files'
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 const FOLDER = 'application/vnd.google-apps.folder'
-const TABS = ['Burgen', 'Bilder', 'Katalog', 'Meta', 'Dateien']
+const HAUPTBLATT = istBurgen ? 'Burgen' : 'Daten'
+const TABS = [HAUPTBLATT, 'Bilder', 'Katalog', 'Meta', 'Dateien']
+
+// Eigenschaften des Ordners einer Datenbank. An "burgenArt" erkennen die anderen Geräte selbst angelegte Datenbanken.
+// Die Burgen behalten ihre ursprüngliche Kennung, damit der vorhandene Ordner weiter gefunden wird.
+const ordnerEigenschaften = (d) =>
+  d.id === BURGEN
+    ? { burgenApp: 'root' }
+    : { burgenApp: driveKennung('root', d.id), burgenArt: 'datenbank', burgenDb: d.id, burgenSymbol: d.symbol, burgenVorlage: d.vorlage }
 
 class ApiFehler extends Error {
   constructor(status, msg) {
@@ -123,7 +132,7 @@ function spalte(n) {
 
 export class DriveRemote {
   constructor() {
-    this.ids = JSON.parse(localStorage.getItem('google.ids') || '{}')
+    this.ids = JSON.parse(localStorage.getItem(dbSchluessel('google.ids')) || '{}')
   }
 
   // false = automatischer Abgleich im Hintergrund, keine Anmelde-Popups
@@ -312,17 +321,41 @@ export class DriveRemote {
     }
     if ((await ok(this.ids.root)) && (await ok(this.ids.sheet)) && (await ok(this.ids.bilder))) return this.tabsSicherstellen()
 
-    let root = await this.suche('root')
-    if (!root) root = await this.ordnerAnlegen('Burgen-Erfassung', null, { burgenApp: 'root' })
-    let bilder = await this.suche('bilder')
-    if (!bilder) bilder = await this.ordnerAnlegen('Bilder', root.id, { burgenApp: 'bilder' })
-    let sheet = await this.suche('db')
+    let root = await this.suche(driveKennung('root'))
+    if (!root) root = await this.ordnerAnlegen(istBurgen ? 'Burgen-Erfassung' : aktiv.name, null, ordnerEigenschaften(aktiv))
+    let bilder = await this.suche(driveKennung('bilder'))
+    if (!bilder) bilder = await this.ordnerAnlegen('Bilder', root.id, { burgenApp: driveKennung('bilder') })
+    let sheet = await this.suche(driveKennung('db'))
     if (!sheet) sheet = await this.tabelleAnlegen(root.id)
 
     this.ids = { root: root.id, bilder: bilder.id, sheet: sheet.id }
-    localStorage.setItem('google.ids', JSON.stringify(this.ids))
+    localStorage.setItem(dbSchluessel('google.ids'), JSON.stringify(this.ids))
     this.tabsOk = false
     await this.tabsSicherstellen()
+  }
+
+  // Liste der Datenbanken mit den anderen Geräten abgleichen: Jede Datenbank ist ein Ordner mit burgenArt = "datenbank".
+  // Neue und umbenannte Datenbanken dieses Geräts werden übertragen, fremde übernommen. Gelöscht wird hier nie etwas.
+  async datenbankenAbgleichen() {
+    const q = "appProperties has { key='burgenArt' and value='datenbank' } and trashed=false"
+    const ordner = new Map()
+    let seite = ''
+    do {
+      const r = await json(`${DRIVE}?q=${encodeURIComponent(q)}&fields=nextPageToken,files(id,name,appProperties)&orderBy=createdTime&pageSize=100${seite && `&pageToken=${seite}`}`)
+      for (const f of r.files) if (f.appProperties?.burgenDb && !ordner.has(f.appProperties.burgenDb)) ordner.set(f.appProperties.burgenDb, f)
+      seite = r.nextPageToken ? encodeURIComponent(r.nextPageToken) : ''
+    } while (seite)
+
+    for (const d of nichtUebertragen()) {
+      const f = ordner.get(d.id)
+      if (f) await api(`${DRIVE}/${f.id}?fields=id`, jsonBody('PATCH', { name: d.name, appProperties: ordnerEigenschaften(d) }))
+      else await this.ordnerAnlegen(d.name, null, ordnerEigenschaften(d))
+      ordner.delete(d.id) // Stand von vor der Änderung nicht zurückübernehmen
+      alsUebertragenMerken(d)
+    }
+    return ausDriveUebernehmen(
+      [...ordner.values()].map((f) => ({ id: f.appProperties.burgenDb, name: f.name, symbol: f.appProperties.burgenSymbol, vorlage: f.appProperties.burgenVorlage })),
+    )
   }
 
   // Ältere Tabellen um neue Blätter ergänzen (z. B. "Dateien")
@@ -341,13 +374,13 @@ export class DriveRemote {
 
   async tabelleAnlegen(parent) {
     const f = await json(`${DRIVE}?fields=id`, jsonBody('POST', {
-      name: 'Burgen-DB', mimeType: 'application/vnd.google-apps.spreadsheet', parents: [parent], appProperties: { burgenApp: 'db' },
+      name: istBurgen ? 'Burgen-DB' : `${aktiv.name}-DB`, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [parent], appProperties: { burgenApp: driveKennung('db') },
     }))
     const meta = await json(`${SHEETS}/${f.id}?fields=sheets.properties`)
     const erstes = meta.sheets[0].properties.sheetId
     await api(`${SHEETS}/${f.id}:batchUpdate`, jsonBody('POST', {
       requests: [
-        { updateSheetProperties: { properties: { sheetId: erstes, title: 'Burgen', gridProperties: { frozenRowCount: 1, columnCount: 60 } }, fields: 'title,gridProperties.frozenRowCount,gridProperties.columnCount' } },
+        { updateSheetProperties: { properties: { sheetId: erstes, title: HAUPTBLATT, gridProperties: { frozenRowCount: 1, columnCount: 60 } }, fields: 'title,gridProperties.frozenRowCount,gridProperties.columnCount' } },
         ...TABS.slice(1).map((title) => ({ addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } } })),
       ],
     }))
@@ -385,7 +418,7 @@ export class DriveRemote {
   async speichern({ burgen, bilder, katalog, meta, dateien = [] }) {
     const daten = {
       Dateien: zuZeilen(DATEI_COLS, dateien),
-      Burgen: burgZeilen(burgen),
+      [HAUPTBLATT]: burgZeilen(burgen),
       Bilder: zuZeilen(BILD_COLS, bilder),
       Katalog: zuZeilen(KAT_COLS, katalog),
       Meta: [['schluessel', 'wert'], ...Object.entries(meta)],

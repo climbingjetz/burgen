@@ -3,6 +3,7 @@
 // Wird lokal gespeichert und über Google Drive zwischen den Geräten abgeglichen.
 import { reactive } from 'vue'
 import { ALL_FIELDS, GEO_FIELDS } from './fields.js'
+import { dbSchluessel } from './datenbanken.js'
 
 export const SONDERFELDER = [
   { key: '_gps', label: 'Position (GPS & Karte)', type: 'sonder' },
@@ -32,7 +33,7 @@ const kopie = (o) => JSON.parse(JSON.stringify(o))
 
 function laden() {
   try {
-    const c = JSON.parse(localStorage.getItem('kompakt.config') || 'null')
+    const c = JSON.parse(localStorage.getItem(dbSchluessel('kompakt.config')) || 'null')
     if (c?.felder) return { ...kopie(STANDARD), ...c, felder: c.felder.filter((f) => feldDef(f.key)) }
   } catch {
     /* ungültig → Standard */
@@ -42,19 +43,19 @@ function laden() {
 
 export const kompakt = reactive(laden())
 
-export const kompaktStand = () => localStorage.getItem('kompakt.geaendert') || ''
+export const kompaktStand = () => localStorage.getItem(dbSchluessel('kompakt.geaendert')) || ''
 
 export function kompaktSpeichern(config, stand = new Date().toISOString()) {
   const c = kopie(config)
-  localStorage.setItem('kompakt.config', JSON.stringify(c))
-  localStorage.setItem('kompakt.geaendert', stand)
+  localStorage.setItem(dbSchluessel('kompakt.config'), JSON.stringify(c))
+  localStorage.setItem(dbSchluessel('kompakt.geaendert'), stand)
   Object.assign(kompakt, c)
 }
 
 export const kompaktStandard = () => kopie(STANDARD)
 
 // Gemerkte Werte für die nächste Erfassung
-export const vorbelegung = () => JSON.parse(localStorage.getItem('kompakt.vorbelegung') || '{"land":"DE"}')
-export const vorbelegungSpeichern = (werte) => localStorage.setItem('kompakt.vorbelegung', JSON.stringify(werte))
+export const vorbelegung = () => JSON.parse(localStorage.getItem(dbSchluessel('kompakt.vorbelegung')) || '{"land":"DE"}')
+export const vorbelegungSpeichern = (werte) => localStorage.setItem(dbSchluessel('kompakt.vorbelegung'), JSON.stringify(werte))
 
 export const istHandy = () => window.matchMedia('(max-width: 760px)').matches

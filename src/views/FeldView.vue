@@ -1,6 +1,8 @@
 <script setup>
 // Kompaktmodus: schnelle Ersterfassung im Gelände. Aufbau gemäß kompakt.js (konfigurierbar).
 import { ref, computed, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { WORT } from '../datenbanken.js'
 import { emptyBurg } from '../fields.js'
 import { newId, saveBurg, addDatei } from '../store.js'
 import { toast } from '../composables/toast.js'
@@ -53,6 +55,11 @@ const runde = ref(0) // erzwingt neuen GPS-Start nach dem Speichern
 const zuletzt = ref(null)
 const speichert = ref(false)
 const bildBusy = ref(false)
+
+onBeforeRouteLeave(() => {
+  const offen = bilder.value.length || dateien.value.length || form.value.name?.trim() || form.value.notizen?.trim()
+  if (offen && !confirm('Die Erfassung ist noch nicht gespeichert. Wirklich verlassen?')) return false
+})
 
 function gps(p) {
   Object.assign(form.value, { lat: p.lat, lon: p.lon, hoehe: p.hoehe, genauigkeit: p.genauigkeit, koordQuelle: 'gps', gpsZeit: p.zeit })
@@ -147,7 +154,7 @@ async function speichern() {
 
     <div class="feld-save">
       <button class="btn primary big" :disabled="speichert || bildBusy" @click="speichern">
-        {{ bildBusy ? '⏳ Foto wird verarbeitet …' : speichert ? '⏳ Speichert …' : '💾 Speichern & nächste Burg' }}
+        {{ bildBusy ? '⏳ Foto wird verarbeitet …' : speichert ? '⏳ Speichert …' : `💾 Speichern & ${WORT.naechste}` }}
       </button>
     </div>
   </div>

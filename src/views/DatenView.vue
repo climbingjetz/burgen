@@ -7,6 +7,7 @@ import { useQgisExport } from '../composables/useQgisExport.js'
 const { qgisText, qgisExport } = useQgisExport()
 const qgisAlle = async () => qgisExport(await listBurgen(), label)
 import { getClientId, setClientId, istVerbunden, hatGueltigesToken, anmelden, abmelden, ladeGoogle } from '../google/auth.js'
+import { WORT, anzahlWort, aktiv, dateiName, driveIdsVergessen, istBurgen, dbSchluessel } from '../datenbanken.js'
 import { exportBackup, importBackup, listBurgen } from '../store.js'
 import { download, exportiere, today } from '../utils/export.js'
 import { useKatalog } from '../composables/useKatalog.js'
@@ -33,8 +34,8 @@ async function sichern() {
   busy.value = true
   try {
     const data = await exportBackup()
-    download(`burgen-sicherung_${today()}.json`, JSON.stringify(data), 'application/json')
-    localStorage.setItem('letzteSicherung', new Date().toISOString())
+    download(`${istBurgen ? 'burgen' : dateiName()}-sicherung_${today()}.json`, JSON.stringify(data), 'application/json')
+    localStorage.setItem(dbSchluessel('letzteSicherung'), new Date().toISOString())
     toast('Sicherung erstellt ✓')
   } finally {
     busy.value = false
@@ -63,10 +64,10 @@ async function exportAlle(fmt) {
   const list = await listBurgen()
   if (!list.length) return toast('Keine Daten vorhanden.')
   const ohne = exportiere(fmt, list, label)
-  if (ohne) toast(`${ohne} Burg(en) ohne Koordinaten wurden ausgelassen.`, 4000)
+  if (ohne) toast(`Ohne Koordinaten ausgelassen: ${anzahlWort(ohne)}`, 4000)
 }
 
-const letzte = localStorage.getItem('letzteSicherung')
+const letzte = localStorage.getItem(dbSchluessel('letzteSicherung'))
 
 // ---------- Google Drive ----------
 const origin = location.origin
@@ -119,7 +120,7 @@ function clientIdSpeichern() {
   }
   if (clientId.value && clientId.value !== clientIdEingabe.value) {
     abmelden()
-    localStorage.removeItem('google.ids')
+    driveIdsVergessen()
     verbunden.value = false
   }
   setClientId(clientIdEingabe.value)
@@ -158,10 +159,10 @@ function trennen() {
 
 <template>
   <div class="page">
-    <div class="page-head"><h1>Daten</h1></div>
+    <div class="page-head"><h1>Daten <small>{{ aktiv.name }}</small></h1></div>
 
     <section class="card">
-      <h2>Export aller {{ anzahl }} Burgen</h2>
+      <h2>Export: {{ anzahlWort(anzahl) }}</h2>
       <div class="row">
         <button class="btn" @click="exportAlle('csv')">CSV</button>
         <button class="btn" @click="exportAlle('gpx')">GPX</button>
@@ -169,8 +170,8 @@ function trennen() {
         <button class="btn primary" :disabled="!!qgisText" @click="qgisAlle">{{ qgisText ? '⏳ ' + qgisText : '🗺 QGIS-Paket (ZIP)' }}</button>
       </div>
       <p class="hint">
-        <strong>QGIS-Paket:</strong> ZIP entpacken (wohin, ist egal) und <code>Burgen.qgz</code> doppelklicken –
-        oder <code>Burgen.gpkg</code> in QGIS ziehen. Beschriftung, Formular, Auswahllisten und Bilder sind schon eingerichtet.
+        <strong>QGIS-Paket:</strong> ZIP entpacken (wohin, ist egal) und <code>{{ dateiName() }}.qgz</code> doppelklicken –
+        oder <code>{{ dateiName() }}.gpkg</code> in QGIS ziehen. Beschriftung, Formular, Auswahllisten und Bilder sind schon eingerichtet.
       </p>
       <p class="hint">
         <strong>QGIS:</strong> GeoJSON einfach ins Kartenfenster ziehen. CSV über
@@ -233,7 +234,7 @@ function trennen() {
           <template v-else>
             <p>
               Noch nicht in der Cloud:
-              <strong>{{ syncState.offenDaten }}</strong> Burg(en),
+              <strong>{{ syncState.offenDaten }}</strong> {{ syncState.offenDaten === 1 ? WORT.eins : WORT.viele }},
               <strong>{{ syncState.bilderHoch }}</strong> Bild(er) ({{ mbText(syncState.bytesHoch) }})<template v-if="syncState.bilderRunter">
                 · <strong>{{ syncState.bilderRunter }}</strong> Bild(er) noch nicht heruntergeladen</template>.
               <span v-if="syncState.wartet" class="warn">{{ syncState.wartet }}</span>

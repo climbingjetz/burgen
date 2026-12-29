@@ -3,6 +3,7 @@
 // Mit burgId: Dateien werden sofort gespeichert (Burg-Formular).
 // Ohne burgId (v-model): Dateien werden gesammelt und beim Speichern der Burg angelegt (Kompaktmodus).
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { WORT } from '../datenbanken.js'
 import { getDateien, addDatei, updateDatei, deleteDatei } from '../store.js'
 import { syncState, zaehleOffen, autoSync } from '../sync.js'
 import { mb } from '../utils/format.js'
@@ -103,7 +104,7 @@ function symbol(d) {
   return '📄'
 }
 function status(d) {
-  if (sammeln.value) return { cls: 'offen', text: 'wird mit der Burg gespeichert' }
+  if (sammeln.value) return { cls: 'offen', text: `wird mit ${WORT.dat} gespeichert` }
   if (d.driveId) return { cls: 'ok', text: d.blob ? '☁ in Drive' : '☁ in Drive' }
   if (syncState.laeuft && syncState.aktuell.endsWith(d.name)) return { cls: 'laeuft', text: `🔄 ${syncState.bild.prozent} %` }
   if (d.blob) return { cls: 'offen', text: '⏳ nur auf diesem Gerät' }
@@ -191,7 +192,7 @@ const datum = (iso) => (iso ? new Date(iso).toLocaleString('de-DE', { dateStyle:
       </label>
     </div>
     <p v-if="!sammeln" class="hint">
-      Dateien werden zuerst auf dem Gerät gespeichert, dann nach Google Drive hochgeladen (Ordner der Burg → „Dateien“)
+      Dateien werden zuerst auf dem Gerät gespeichert, dann nach Google Drive hochgeladen (Ordner {{ WORT.gen }} → „Dateien“)
       und danach auf dem Gerät freigegeben. Zum Öffnen wird dann die Drive-Ansicht genutzt.
     </p>
   </div>

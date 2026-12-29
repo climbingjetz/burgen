@@ -1,3 +1,4 @@
+import { aktiv, appTitel, dateiName, istBurgen, WORT } from '../datenbanken.js'
 import { ALL_FIELDS, STATUS, hasCoords } from '../fields.js'
 
 // Exportwert eines Feldes: Katalogschlüssel werden in den Anzeigetext übersetzt.
@@ -43,8 +44,8 @@ export function toGPX(list, label) {
   })
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<gpx version="1.1" creator="Burgen-Erfassung" xmlns="http://www.topografix.com/GPX/1/1">',
-    `  <metadata><name>Burgen</name><time>${new Date().toISOString()}</time></metadata>`,
+    `<gpx version="1.1" creator="${xml(appTitel())}" xmlns="http://www.topografix.com/GPX/1/1">`,
+    `  <metadata><name>${xml(aktiv.name)}</name><time>${new Date().toISOString()}</time></metadata>`,
     ...wpts,
     '</gpx>',
     '',
@@ -88,9 +89,9 @@ export const today = () => new Date().toISOString().slice(0, 10)
 export function dateiBasis(list) {
   if (list.length === 1) {
     const b = list[0]
-    return `${b.id}_${(b.name || 'burg').replace(/[^\wäöüÄÖÜß-]+/g, '_')}`
+    return `${b.id}_${(b.name || WORT.eins.toLowerCase()).replace(/[^\wäöüÄÖÜß-]+/g, '_')}`
   }
-  return `burgen_${today()}`
+  return `${istBurgen ? 'burgen' : dateiName()}_${today()}`
 }
 
 // Gibt die Anzahl der Datensätze zurück, die mangels Koordinaten fehlen

@@ -1,5 +1,6 @@
 // Zentrale Definition des Datenmodells. Formular, Export und Katalog-Verwendung
 // werden aus diesen Listen erzeugt – neue Felder nur hier ergänzen.
+import { WORT } from './datenbanken.js'
 
 export const STATUS = [
   { key: 'feld', label: 'Feld-Entwurf' },
@@ -8,7 +9,7 @@ export const STATUS = [
 ]
 
 export const KATALOGE = [
-  { key: 'ART', label: 'Burgtyp' },
+  { key: 'ART', label: WORT.art },
   { key: 'ZUSTAND', label: 'Erhaltungszustand' },
   { key: 'BAUTEIL', label: 'Bauteile' },
   { key: 'MATERIAL', label: 'Baumaterial' },
@@ -44,7 +45,7 @@ export const SECTIONS = [
   {
     title: 'Typologie & Zustand',
     fields: [
-      { key: 'art', label: 'Burgtyp', type: 'kat', katalog: 'ART' },
+      { key: 'art', label: WORT.art, type: 'kat', katalog: 'ART' },
       { key: 'zustand', label: 'Erhaltungszustand', type: 'kat', katalog: 'ZUSTAND' },
       { key: 'stand', label: 'Bauherrenstand', type: 'kat', katalog: 'STAND' },
       { key: 'bauteile', label: 'Bauteile', type: 'katMulti', katalog: 'BAUTEIL' },

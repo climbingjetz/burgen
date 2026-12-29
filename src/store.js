@@ -3,9 +3,10 @@
 import { db } from './db.js'
 import { seedEntries, slug } from './katalogSeed.js'
 import { ALL_FIELDS } from './fields.js'
+import { aktiv, istBurgen, dbSchluessel, BURGEN } from './datenbanken.js'
 
 export async function initStore() {
-  if ((await db.katalog.count()) === 0) await db.katalog.bulkAdd(seedEntries())
+  if ((await db.katalog.count()) === 0) await db.katalog.bulkAdd(seedEntries(aktiv.vorlage))
   // Browser bitten, die Daten nicht automatisch zu löschen
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {})
 }
@@ -176,8 +177,8 @@ export async function deleteDatei(id) {
 // ---------- Kataloge ----------
 
 // Zeitstempel der letzten Katalogänderung (entscheidet beim Abgleich, welche Seite gewinnt)
-export const katalogStand = () => localStorage.getItem('katalog.geaendert') || ''
-export const setKatalogStand = (iso) => localStorage.setItem('katalog.geaendert', iso)
+export const katalogStand = () => localStorage.getItem(dbSchluessel('katalog.geaendert')) || ''
+export const setKatalogStand = (iso) => localStorage.setItem(dbSchluessel('katalog.geaendert'), iso)
 const katalogGeaendert = () => setKatalogStand(new Date().toISOString())
 
 export async function addKatalogEntry(katalog, wert, parent = '') {
@@ -225,11 +226,17 @@ export async function exportBackup() {
     const { blob, ...rest } = b
     if (blob) bilderOut.push({ ...rest, data: await blobToDataUrl(blob) })
   }
-  return { format: 'burgen-sicherung', version: 1, exportiert: new Date().toISOString(), burgen, katalog, bilder: bilderOut }
+  return { format: 'burgen-sicherung', version: 1, datenbank: aktiv.id, datenbankName: aktiv.name, exportiert: new Date().toISOString(), burgen, katalog, bilder: bilderOut }
+}
+
+// Name der Datenbank, aus der eine Sicherungsdatei stammt, wenn es nicht die geöffnete ist (ältere Dateien stammen aus "Burgen")
+export function fremdeSicherung(data) {
+  const id = data?.datenbank || BURGEN
+  return id === aktiv.id ? '' : data?.datenbankName || (istBurgen ? id : 'Burgen')
 }
 
 export async function importBackup(data) {
-  if (data?.format !== 'burgen-sicherung') throw new Error('Das ist keine Burgen-Sicherungsdatei.')
+  if (data?.format !== 'burgen-sicherung') throw new Error('Das ist keine Sicherungsdatei dieser App.')
   const bilder = []
   for (const b of data.bilder || []) {
     const { data: url, ...rest } = b

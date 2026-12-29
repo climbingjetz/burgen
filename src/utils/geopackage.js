@@ -7,6 +7,7 @@
 // Das GeoPackage wird mit sql.js (SQLite als WebAssembly) direkt im Browser erzeugt.
 import { zip as zipAsync, zipSync, strToU8 } from 'fflate'
 import { ALL_FIELDS, STATUS, hasCoords } from '../fields.js'
+import { aktiv, appTitel, dateiName, WORT, anzahlWort } from '../datenbanken.js'
 import { db } from '../db.js'
 import { getBilder } from '../store.js'
 import { qml, projekt, EBENE, QGIS_VERSION } from './qgisStil.js'
@@ -67,29 +68,29 @@ function wert(f, b, label) {
   return String(v)
 }
 
-const LIESMICH = (n, ohne, fehlend) => `Burgen-Export für QGIS
-======================
+const LIESMICH = (n, ohne, fehlend) => `${aktiv.name}: Export für QGIS
+${'='.repeat(aktiv.name.length + 17)}
 
 Inhalt
-  Burgen.gpkg   Datenbank (GeoPackage) mit ${n} Burgen
-  Burgen.qgz    QGIS-Projekt mit OpenStreetMap-Hintergrund
-  bilder/       Fotos, je Burg ein Ordner
+  ${dateiName()}.gpkg   Datenbank (GeoPackage) mit ${n} ${n === 1 ? WORT.eins : WORT.vielen}
+  ${dateiName()}.qgz    QGIS-Projekt mit OpenStreetMap-Hintergrund
+  bilder/       Fotos, je ${WORT.eins} ein Ordner
 
 So öffnen
   1. Den ganzen Ordner entpacken – wohin, ist egal. Die Dateien müssen nur zusammenbleiben.
-  2. Entweder Burgen.qgz doppelklicken (öffnet QGIS mit Karte),
-     oder Burgen.gpkg in ein beliebiges QGIS-Projekt ziehen.
+  2. Entweder ${dateiName()}.qgz doppelklicken (öffnet QGIS mit Karte),
+     oder ${dateiName()}.gpkg in ein beliebiges QGIS-Projekt ziehen.
 
 Was eingerichtet ist (in der Datenbank gespeichert)
-  - Beschriftung mit dem Burgnamen, Symbol
+  - Beschriftung mit dem Namen, Symbol
   - Deutsche Feldnamen, Formular mit Reitern wie in der App
-  - Auswahllisten für Burgtyp, Zustand, Land usw.
+  - Auswahllisten für ${WORT.art}, Zustand, Land usw.
   - Fotos: Reiter "Bilder" im Objektformular (Identifizieren-Werkzeug → Objekt anklicken)
   - Kartentipp mit Name und Hauptbild (Ansicht → Kartenhinweise anzeigen)
 
 Die Bildpfade sind relativ zum Ordner der Datenbank gespeichert (z. B. bilder/B-…/01.jpg).
-${ohne ? `\nHinweis: ${ohne} Burg(en) ohne Koordinaten sind enthalten, erscheinen aber nicht auf der Karte.\n` : ''}${fehlend ? `\nHinweis: ${fehlend} Bild(er) waren auf diesem Gerät noch nicht geladen und fehlen im Export.\n` : ''}
-Erstellt mit Burgen-Erfassung, QGIS-Stil für QGIS ${QGIS_VERSION.replace(/\.0$/, '')} und neuer.
+${ohne ? `\nHinweis: ${anzahlWort(ohne)} ohne Koordinaten sind enthalten, erscheinen aber nicht auf der Karte.\n` : ''}${fehlend ? `\nHinweis: ${fehlend} Bild(er) waren auf diesem Gerät noch nicht geladen und fehlen im Export.\n` : ''}
+Erstellt mit ${appTitel()}, QGIS-Stil für QGIS ${QGIS_VERSION.replace(/\.0$/, '')} und neuer.
 `
 
 // onFortschritt(text) für die Anzeige
@@ -135,7 +136,7 @@ export async function erzeugeGeopackageZip(list, label, onFortschritt = () => {}
   const spaltenSql = felder.map((f) => `"${f.key}" ${f.key === 'id' ? 'TEXT NOT NULL UNIQUE' : sqlTyp(f)}`).join(', ')
   gdb.run(`CREATE TABLE "${EBENE}" (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, geom POINT, ${spaltenSql});`)
   gdb.run(`INSERT INTO gpkg_contents (table_name, data_type, identifier, description, last_change, min_x, min_y, max_x, max_y, srs_id)
-    VALUES (?, 'features', 'Burgen', 'Burgen-Erfassung', ?, ?, ?, ?, ?, ${SRS})`, [EBENE, jetzt, ...minmax])
+    VALUES (?, 'features', ?, ?, ?, ?, ?, ?, ?, ${SRS})`, [EBENE, aktiv.name, appTitel(), jetzt, ...minmax])
   gdb.run(`INSERT INTO gpkg_geometry_columns VALUES (?, 'geom', 'POINT', ${SRS}, 0, 0)`, [EBENE])
 
   const ins = gdb.prepare(`INSERT INTO "${EBENE}" (geom, ${spalten.map((k) => `"${k}"`).join(', ')}) VALUES (?, ${spalten.map(() => '?').join(', ')})`)
@@ -144,7 +145,7 @@ export async function erzeugeGeopackageZip(list, label, onFortschritt = () => {}
   let nr = 0
   for (const b of list) {
     nr++
-    onFortschritt(`Burg ${nr} von ${list.length}: ${b.name || b.id}`)
+    onFortschritt(`${WORT.eins} ${nr} von ${list.length}: ${b.name || b.id}`)
     const bilder = await getBilder(b.id)
     const ordner = `bilder/${sicher(`${b.id}_${b.name || ''}`)}`
     const bildWerte = {}
@@ -173,19 +174,19 @@ export async function erzeugeGeopackageZip(list, label, onFortschritt = () => {}
     f_table_name TEXT(256), f_geometry_column TEXT(256), styleName TEXT(30), styleQML TEXT, styleSLD TEXT, useAsDefault BOOLEAN,
     description TEXT, owner TEXT(30), ui TEXT(30), update_time DATETIME DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));`)
   gdb.run(`INSERT INTO layer_styles (f_table_catalog, f_table_schema, f_table_name, f_geometry_column, styleName, styleQML, styleSLD, useAsDefault, description, owner)
-    VALUES ('', '', ?, 'geom', 'Burgen', ?, '', 1, 'Stil aus der Burgen-Erfassung', '')`, [EBENE, qml(spalten, kataloge)])
+    VALUES ('', '', ?, 'geom', ?, ?, '', 1, ?, '')`, [EBENE, aktiv.name, qml(spalten, kataloge), `Stil: ${appTitel()}`])
 
   onFortschritt('Schreibe Datenbank …')
   const gpkg = gdb.export()
   gdb.close()
 
-  const proj = projekt({ gpkgName: 'Burgen.gpkg', spalten, kataloge, punkte })
-  const qgz = zipSync({ 'Burgen.qgs': strToU8(proj) })
+  const proj = projekt({ gpkgName: `${dateiName()}.gpkg`, spalten, kataloge, punkte })
+  const qgz = zipSync({ [`${dateiName()}.qgs`]: strToU8(proj) })
 
-  const basis = list.length === 1 ? `${dateiBasis(list)}_QGIS` : `Burgen_QGIS_${today()}`
+  const basis = list.length === 1 ? `${dateiBasis(list)}_QGIS` : `${dateiName()}_QGIS_${today()}`
   const inhalt = {
-    [`${basis}/Burgen.gpkg`]: [gpkg, { level: 6 }],
-    [`${basis}/Burgen.qgz`]: [qgz, { level: 0 }],
+    [`${basis}/${dateiName()}.gpkg`]: [gpkg, { level: 6 }],
+    [`${basis}/${dateiName()}.qgz`]: [qgz, { level: 0 }],
     [`${basis}/LIESMICH.txt`]: strToU8(LIESMICH(list.length, list.length - punkte.length, fehlend)),
   }
   for (const [pfad, daten] of Object.entries(dateien)) inhalt[`${basis}/${pfad}`] = [daten, { level: 0 }] // JPEG ist schon komprimiert

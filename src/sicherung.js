@@ -1,4 +1,5 @@
 // Automatische lokale Datensicherung – zusätzlich zu Google Drive.
+// Gesichert wird die geöffnete Datenbank; jede hat im Sicherungsziel ihren eigenen Ordner.
 //
 //   Datenbank: 2× täglich (alle 12 h), 10 Generationen   → datenbank/burgen-db_JJJJ-MM-TT_HH-MM.json
 //   Bilder:    1× täglich,             4 Generationen    → bilder-staende/stand_JJJJ-MM-TT.json + bilder/<id>.jpg
@@ -10,7 +11,8 @@
 // ein getrennter, interner Speicherbereich der App (Origin Private File System).
 // Gesichert wird, solange die App geöffnet ist; ist eine Sicherung fällig, läuft sie beim nächsten Öffnen.
 import { reactive } from 'vue'
-import { db } from './db.js'
+import { db, geraetDb } from './db.js'
+import { aktiv, dbSchluessel, sicherungsOrdner } from './datenbanken.js'
 import { katalogStand, setKatalogStand } from './store.js'
 import { loadKatalog } from './composables/useKatalog.js'
 import { kompakt, kompaktStand, kompaktSpeichern } from './kompakt.js'
@@ -26,12 +28,14 @@ export const sicherungState = reactive({
   ziel: '', // 'ordner' | 'intern'
   ordnerName: '',
   brauchtFreigabe: false,
-  letzteDb: localStorage.getItem('sicherung.db') || '',
-  letzteBilder: localStorage.getItem('sicherung.bilder') || '',
+  letzteDb: localStorage.getItem(dbSchluessel('sicherung.db')) || '',
+  letzteBilder: localStorage.getItem(dbSchluessel('sicherung.bilder')) || '',
   fehler: '',
 })
 
 export const kannOrdner = () => typeof window.showDirectoryPicker === 'function'
+
+const PRAEFIX = `${aktiv.id}-db_`
 
 const pad = (n) => String(n).padStart(2, '0')
 const stempel = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}`
@@ -39,7 +43,7 @@ const stempel = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}
 // ---------- Ziel ----------
 
 async function gespeicherterOrdner() {
-  return (await db.einstellungen.get('sicherungOrdner'))?.value || null
+  return (await geraetDb.einstellungen.get('sicherungOrdner'))?.value || null
 }
 
 export async function zielLaden() {
@@ -53,13 +57,13 @@ export async function zielLaden() {
 // Muss aus einem Klick heraus aufgerufen werden
 export async function ordnerWaehlen() {
   const h = await window.showDirectoryPicker({ id: 'burgen-sicherung', mode: 'readwrite', startIn: 'documents' })
-  await db.einstellungen.put({ key: 'sicherungOrdner', value: h })
+  await geraetDb.einstellungen.put({ key: 'sicherungOrdner', value: h })
   await zielLaden()
   return h
 }
 
 export async function aufInternWechseln() {
-  await db.einstellungen.delete('sicherungOrdner')
+  await geraetDb.einstellungen.delete('sicherungOrdner')
   await zielLaden()
 }
 
@@ -82,10 +86,10 @@ async function wurzel(interaktiv = false) {
       return null
     }
     sicherungState.brauchtFreigabe = false
-    return h.getDirectoryHandle('Burgen-Sicherung', { create: true })
+    return h.getDirectoryHandle(sicherungsOrdner(), { create: true })
   }
   const opfs = await navigator.storage.getDirectory()
-  return opfs.getDirectoryHandle('Burgen-Sicherung', { create: true })
+  return opfs.getDirectoryHandle(sicherungsOrdner(), { create: true })
 }
 
 const unter = (dir, name) => dir.getDirectoryHandle(name, { create: true })
@@ -116,6 +120,8 @@ export async function sichereDatenbank(interaktiv = false) {
   const [burgen, bilder, katalog, dateien] = await Promise.all([db.burgen.toArray(), db.bilder.toArray(), db.katalog.toArray(), db.dateien.toArray()])
   const daten = {
     format: 'burgen-sicherung-auto',
+    datenbank: aktiv.id,
+    datenbankName: aktiv.name,
     version: 2,
     erstellt: new Date().toISOString(),
     geraet: navigator.userAgent,
@@ -126,13 +132,13 @@ export async function sichereDatenbank(interaktiv = false) {
     katalogGeaendert: katalogStand(),
     kompakt: { felder: kompakt.felder, startAufHandy: kompakt.startAufHandy, geaendert: kompaktStand() },
   }
-  await schreiben(dir, `burgen-db_${stempel()}.json`, JSON.stringify(daten))
+  await schreiben(dir, `${PRAEFIX}${stempel()}.json`, JSON.stringify(daten))
   // nur die neuesten 10 behalten
-  const alle = (await namen(dir)).filter((n) => n.startsWith('burgen-db_'))
+  const alle = (await namen(dir)).filter((n) => n.startsWith(PRAEFIX))
   for (const alt of alle.slice(0, Math.max(0, alle.length - DB_GENERATIONEN))) await dir.removeEntry(alt)
   const jetzt = new Date().toISOString()
   sicherungState.letzteDb = jetzt
-  localStorage.setItem('sicherung.db', jetzt)
+  localStorage.setItem(dbSchluessel('sicherung.db'), jetzt)
   return true
 }
 
@@ -181,7 +187,7 @@ export async function sichereBilder(interaktiv = false, onFortschritt = () => {}
   }
   const jetzt = new Date().toISOString()
   sicherungState.letzteBilder = jetzt
-  localStorage.setItem('sicherung.bilder', jetzt)
+  localStorage.setItem(dbSchluessel('sicherung.bilder'), jetzt)
   return { neu, entfernt, gesamt: stand.length }
 }
 
@@ -234,7 +240,7 @@ export async function generationen() {
   const sdir = await unter(root, 'bilder-staende')
   const bdir = await unter(root, 'bilder')
   const dbListe = []
-  for (const n of (await namen(dir)).filter((x) => x.startsWith('burgen-db_')).reverse()) {
+  for (const n of (await namen(dir)).filter((x) => x.startsWith(PRAEFIX)).reverse()) {
     const f = await lesen(dir, n)
     dbListe.push({ name: n, groesse: f.size, zeit: f.lastModified })
   }
